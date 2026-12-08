@@ -46,3 +46,15 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report
           retention-days: 7
+
+  signal-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build self-host signal image
+        run: docker build -f infra/signal/Dockerfile -t twocan-signal:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name signal -p 8788:8788 twocan-signal:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8788/healthz && exit 0; sleep 1; done
+          docker logs signal; exit 1

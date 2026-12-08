@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { toBase64Url } from "./encoding.ts";
-import { clientMessageSchema, serverMessageSchema } from "./signal.ts";
+import {
+  clientMessageSchema,
+  PING_TEXT,
+  PONG_TEXT,
+  parseConnectIntent,
+  serverMessageSchema,
+} from "./signal.ts";
 
 const id = (bytes: number) => toBase64Url(new Uint8Array(bytes).fill(1));
 const roomId = id(12);
@@ -15,6 +21,7 @@ describe("client messages", () => {
       { t: "rejoin", v: 1, roomId, token },
       { t: "signal", v: 1, payload: "AAEC" },
       { t: "reject", v: 1, reason: "bad-key" },
+      { t: "confirmed", v: 1 },
       { t: "refresh-ice", v: 1 },
       { t: "close", v: 1 },
       { t: "ping", v: 1 },
@@ -31,6 +38,7 @@ describe("client messages", () => {
           durationBand: 1,
           filesBand: 0,
           relayedBand: 0,
+          relayedUnits: 0,
         },
       },
     ];
@@ -63,6 +71,13 @@ describe("server messages", () => {
       nameplate: 42,
       expiresAt: 1_800_000_000_000,
       token,
+      relay: {
+        available: true,
+        reason: null,
+        poolUsedPct: 12.5,
+        allowanceLeft: 5e9,
+        transferLimit: 5e9,
+      },
       ice: [
         { urls: ["stun:stun.cloudflare.com:3478"] },
         {
@@ -78,8 +93,53 @@ describe("server messages", () => {
     expect(serverMessageSchema.safeParse(msg).success).toBe(true);
   });
 
+  it("accepts rejoined", () => {
+    expect(
+      serverMessageSchema.safeParse({ t: "rejoined", roomId, sid: null, peerConnected: true })
+        .success,
+    ).toBe(true);
+  });
+
   it("rejects ICE URLs with other schemes", () => {
-    const msg = { t: "ice", ice: [{ urls: "https://evil.example" }] };
+    const relay = {
+      available: false,
+      reason: "pool",
+      poolUsedPct: 100,
+      allowanceLeft: 0,
+      transferLimit: 5e9,
+    };
+    const msg = { t: "ice", ice: [{ urls: "https://evil.example" }], relay };
     expect(serverMessageSchema.safeParse(msg).success).toBe(false);
+  });
+});
+
+describe("connect intents", () => {
+  const url = (q: string) => new URL(`wss://signal.example/v1/ws${q}`);
+
+  it("parses create, room and code", () => {
+    expect(parseConnectIntent(url(""))).toEqual({ kind: "create" });
+    expect(parseConnectIntent(url(`?room=${roomId}`))).toEqual({ kind: "room", roomId });
+    expect(parseConnectIntent(url("?code=42"))).toEqual({ kind: "code", nameplate: 42 });
+  });
+
+  it("rejects anything else", () => {
+    for (const q of [
+      "?room=short",
+      "?code=0",
+      "?code=042",
+      "?code=100000",
+      "?code=1&room=x",
+      "?other=1",
+    ]) {
+      expect(parseConnectIntent(url(q)), q).toBeNull();
+    }
+    expect(parseConnectIntent(new URL("wss://signal.example/v2/ws"))).toBeNull();
+  });
+});
+
+describe("keepalive strings", () => {
+  it("are valid messages", () => {
+    expect(clientMessageSchema.parse(JSON.parse(PING_TEXT))).toEqual({ t: "ping", v: 1 });
+    expect(serverMessageSchema.parse(JSON.parse(PONG_TEXT))).toEqual({ t: "pong" });
   });
 });

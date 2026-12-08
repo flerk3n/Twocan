@@ -1,8 +1,19 @@
-import { serve } from "@hono/node-server";
-import { app } from "./app.ts";
+import { loadConfig } from "./config.ts";
+import { startServer } from "./server.ts";
 
-const port = Number(process.env.PORT ?? 8788);
+const config = loadConfig(process.env);
+const server = await startServer(config);
+console.log(
+  JSON.stringify({
+    msg: "twocan signal (node) listening",
+    port: server.port,
+    turn: config.TURN_SECRET ? "coturn" : "stun-only",
+    origins: config.ALLOWED_ORIGINS.length > 0 ? config.ALLOWED_ORIGINS.length : "any",
+  }),
+);
 
-serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`twocan signal (node) listening on :${info.port}`);
-});
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    void server.close().then(() => process.exit(0));
+  });
+}

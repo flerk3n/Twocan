@@ -40,15 +40,23 @@ export * from "./limits.ts";
 export {
   type ClientMessage,
   CONNECTION_TYPES,
+  type ConnectIntent,
   type ConnectionType,
   clientMessageSchema,
   type IceServer,
   iceServerSchema,
   iceServersSchema,
+  PING_TEXT,
+  PONG_TEXT,
+  parseConnectIntent,
+  RELAY_UNIT_BYTES,
+  type RelayStatus,
   type Report,
   ROOM_CLOSED_REASONS,
+  relayStatusSchema,
   reportSchema,
   type ServerMessage,
+  SIGNAL_PATH,
   serverMessageSchema,
 } from "./signal.ts";
 export { TwocanError } from "./twocan-error.ts";

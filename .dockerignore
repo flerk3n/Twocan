@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.wrangler
+**/coverage
+**/playwright-report
+**/test-results
+.git
+.env
+.env.*
+**/.dev.vars
+spikes
