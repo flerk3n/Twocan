@@ -13,7 +13,7 @@ export function securityHeaders(signalUrl: string | undefined): Record<string, s
 
   const csp = [
     "default-src 'none'",
-    "script-src 'self' 'wasm-unsafe-eval'",
+    "script-src 'self'",
     "style-src 'self'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
