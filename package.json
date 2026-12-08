@@ -1,0 +1,26 @@
+{
+  "name": "twocan",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "turbo run dev --filter=@twocan/web --filter=@twocan/signal-worker",
+    "dev:self-host": "turbo run dev --filter=@twocan/web --filter=@twocan/signal",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "test:e2e": "pnpm --filter @twocan/e2e e2e",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2"
+  }
+}

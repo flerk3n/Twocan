@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "twocan-signal",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Secrets (never commit): set locally in .dev.vars, in production with `wrangler secret put`.
+  //   TURN_KEY_ID, TURN_KEY_API_TOKEN
+  // Durable Objects for rooms, nameplates and relay quota arrive in M2.
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:4173"
+  }
+}

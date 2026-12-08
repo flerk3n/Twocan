@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens (docs/PRODUCT.md §7). Neutral zinc surfaces, one accent: Beak Orange.
+ * Text on the accent is near-black, which passes WCAG AA; white on orange would not.
+ */
+:root {
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.967 0.001 286.4);
+  --muted-foreground: oklch(0.47 0.013 285.9);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.92 0.004 286.3);
+  --accent: oklch(0.967 0.001 286.4);
+  --accent-foreground: var(--foreground);
+  --primary: oklch(0.7 0.2 45);
+  --primary-foreground: oklch(0.18 0.03 45);
+  --primary-soft: oklch(0.7 0.2 45 / 0.12);
+  --ring: oklch(0.7 0.2 45);
+  --success: oklch(0.6 0.15 155);
+  --warning: oklch(0.75 0.16 75);
+  --danger: oklch(0.58 0.22 27);
+  --grid-dot: oklch(0.21 0.006 285.9 / 0.08);
+}
+
+.dark {
+  --background: oklch(0.141 0.005 285.8);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.18 0.006 285.9);
+  --card-foreground: var(--foreground);
+  --muted: oklch(0.24 0.006 286);
+  --muted-foreground: oklch(0.71 0.013 286);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.14);
+  --accent: oklch(0.26 0.006 286);
+  --accent-foreground: var(--foreground);
+  --primary: oklch(0.72 0.19 47);
+  --primary-foreground: oklch(0.16 0.03 45);
+  --primary-soft: oklch(0.72 0.19 47 / 0.16);
+  --ring: oklch(0.72 0.19 47);
+  --success: oklch(0.7 0.15 155);
+  --warning: oklch(0.8 0.15 80);
+  --danger: oklch(0.68 0.2 25);
+  --grid-dot: oklch(1 0 0 / 0.07);
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/60;
+  }
+  html {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  body {
+    @apply min-h-dvh font-sans;
+  }
+  ::selection {
+    @apply bg-primary/30;
+  }
+}
+
+@utility bg-dot-grid {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must override every component transition */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: reduced motion must override every component transition */
