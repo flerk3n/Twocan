@@ -13,7 +13,9 @@ export default defineConfig({
   timeout: 60_000,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: `http://localhost:${WEB_PORT}`,
+    // IPv4 loopback on purpose: a page loaded over ::1 makes Firefox find no local address for
+    // WebRTC on machines without IPv6, and its ICE gathering fails.
+    baseURL: `http://127.0.0.1:${WEB_PORT}`,
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
@@ -23,7 +25,7 @@ export default defineConfig({
       // in local workerd instead (it reads TURN keys from apps/signal-worker/.dev.vars).
       command:
         process.env.TWOCAN_E2E_SIGNAL === "worker"
-          ? `pnpm --filter @twocan/signal-worker exec wrangler dev --port ${SIGNAL_PORT} --ip 127.0.0.1`
+          ? `pnpm --filter @twocan/signal-worker exec wrangler dev --env e2e --port ${SIGNAL_PORT} --ip 127.0.0.1`
           : "pnpm --filter @twocan/signal exec tsx src/main.ts",
       url: `http://127.0.0.1:${SIGNAL_PORT}/healthz`,
       env: {
@@ -42,8 +44,9 @@ export default defineConfig({
     },
     {
       // Production build + preview, so tests run under the real CSP and security headers.
-      command: "pnpm --filter @twocan/web build && pnpm --filter @twocan/web preview",
-      url: `http://localhost:${WEB_PORT}`,
+      command:
+        "pnpm --filter @twocan/web build && pnpm --filter @twocan/web preview --host 127.0.0.1",
+      url: `http://127.0.0.1:${WEB_PORT}`,
       env: { VITE_SIGNAL_URL: SIGNAL_URL },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

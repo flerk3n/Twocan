@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
@@ -17,6 +17,13 @@ export const OPFS_PICKERS = () => {
     showSaveFilePicker: async (opts?: { suggestedName?: string }) =>
       (await dir()).getFileHandle(opts?.suggestedName ?? "download", { create: true }),
   });
+};
+
+/** Hides the save pickers, as Firefox, Safari, default Brave and phones do: staged receiving. */
+export const NO_PICKERS = () => {
+  for (const name of ["showSaveFilePicker", "showDirectoryPicker"]) {
+    Object.defineProperty(window, name, { value: undefined, configurable: true });
+  }
 };
 
 export type TestFile = { name: string; mimeType: string; buffer: Buffer };
@@ -39,13 +46,13 @@ export const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex"
  * Opens isolated browser contexts (separate storage, like two computers). Each page fails the
  * test on uncaught errors and on any CSP or Trusted Types violation.
  */
-export async function twoPeople(browser: Browser) {
+export async function twoPeople(browser: Browser, options: { receiverStaged?: boolean } = {}) {
   const contexts: BrowserContext[] = [];
   const problems: string[] = [];
-  const open = async () => {
+  const open = async (options: { staged?: boolean } = {}) => {
     const ctx = await browser.newContext();
     contexts.push(ctx);
-    await ctx.addInitScript(OPFS_PICKERS);
+    await ctx.addInitScript(options.staged ? NO_PICKERS : OPFS_PICKERS);
     await ctx.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (e) => {
         console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`);
@@ -59,7 +66,7 @@ export async function twoPeople(browser: Browser) {
     return page;
   };
   const sender = await open();
-  const receiver = await open();
+  const receiver = await open({ staged: options.receiverStaged });
   return {
     sender,
     receiver,
@@ -141,4 +148,12 @@ export async function receivedSizes(page: Page): Promise<Record<string, number>>
     }
     return out;
   });
+}
+
+/** Clicks a save button and returns the downloaded file's name, size and SHA-256. */
+export async function download(page: Page, click: () => Promise<void>) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), click()]);
+  const path = await dl.path();
+  const buffer = readFileSync(path);
+  return { name: dl.suggestedFilename(), size: buffer.length, sha256: sha256(buffer) };
 }
