@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { Logo } from "@/components/brand/logo";
+import { GithubIcon } from "@/components/github-icon";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { copy } from "@/copy";
 
 export function SiteHeader() {
   return (
@@ -13,6 +16,17 @@ export function SiteHeader() {
           <Logo />
         </Link>
         <nav className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" asChild>
+            <a
+              href="https://github.com/flerk3n/Twocan"
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label={copy.nav.source}
+              title={copy.nav.source}
+            >
+              <GithubIcon />
+            </a>
+          </Button>
           <ThemeToggle />
         </nav>
       </div>

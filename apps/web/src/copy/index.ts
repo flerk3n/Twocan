@@ -1,8 +1,9 @@
 export { type ErrorCopy, errorCopy } from "./errors.ts";
 
-/** All user-facing text. Kept in one place so translations can be added later (D-033). */
+/** All user-facing text. Kept in one place so translations can be added later. */
 export const copy = {
   brand: "Twocan",
+  nav: { source: "View source on GitHub" },
   theme: {
     system: "Theme: system. Switch to light",
     light: "Theme: light. Switch to dark",
@@ -133,6 +134,6 @@ export const copy = {
     details: "Missing features",
   },
   footer: {
-    tagline: "End-to-end encrypted. No accounts.",
+    tagline: "Open source, MIT licensed.",
   },
 } as const;
