@@ -13,7 +13,7 @@ export const Route = createFileRoute("/r")({ component: ReceiveByLink });
 
 /**
  * Reads the room and secret from the fragment once, then removes them from the address bar so
- * they do not linger in history or screenshots (D-021).
+ * they do not linger in history or screenshots.
  */
 function readFragment(): ReceiveTarget | null {
   const parts = parseLinkFragment(location.hash);

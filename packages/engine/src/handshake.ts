@@ -14,11 +14,11 @@ import { fromBase64Url, TwocanError } from "@twocan/protocol";
 import { deferred } from "./deferred.ts";
 
 /**
- * The pairing handshake over the signal server (docs/ARCHITECTURE.md §5):
+ * The pairing handshake over the signal server:
  *
  *   receiver:  CPace message, tagged with how it joined (link or code)
  *   sender:    CPace message, using the password for that mode
- *   receiver:  confirm tag (receiver goes first, D-023)
+ *   receiver:  confirm tag (receiver goes first)
  *   sender:    verifies; on mismatch the caller rejects the receiver (`bad-key`)
  *   sender:    confirm tag
  *   receiver:  verifies
@@ -46,7 +46,7 @@ export type HandshakeInput = {
   role: Role;
   /**
    * Receiver: the password for the way it joined. Sender: both passwords; the receiver's first
-   * message says which one to use (D-086). A sender without a code password refuses code mode.
+   * message says which one to use. A sender without a code password refuses code mode.
    */
   password: { mode: JoinMode; value: Uint8Array } | { link: Uint8Array; code?: Uint8Array };
   /** Room id (base64url), as given by the signal server. */
@@ -181,7 +181,7 @@ export function runHandshake(input: HandshakeInput): Promise<HandshakeResult> {
 }
 
 /**
- * Sealed JSON messages over the signal relay (D-011): SDP offers and answers, ICE candidates and
+ * Sealed JSON messages over the signal relay: SDP offers and answers, ICE candidates and
  * restarts. Sealing authenticates the DTLS fingerprints inside the SDP, so the signal server
  * cannot place itself between the peers.
  */

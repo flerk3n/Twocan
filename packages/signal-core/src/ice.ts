@@ -5,7 +5,7 @@ import { type IceServer, iceServersSchema } from "@twocan/protocol";
 import type { IceRequest } from "./room.ts";
 
 /**
- * Where ICE servers and TURN credentials come from (D-009, D-062). Credentials last one hour
+ * Where ICE servers and TURN credentials come from. Credentials last one hour
  * and are refreshed through `refresh-ice` while a relayed transfer runs.
  */
 export interface IceProvider {
@@ -20,8 +20,8 @@ export function stunOnlyProvider(urls: string[] = ["stun:stun.cloudflare.com:347
 }
 
 /**
- * Cloudflare Realtime TURN (D-042). Each credential is tagged with a quota key so per-room
- * usage can be read from analytics and enforced (D-061).
+ * Cloudflare Realtime TURN. Each credential is tagged with a quota key so per-room
+ * usage can be read from analytics and enforced.
  */
 export function cloudflareIceProvider(options: {
   keyId: string;

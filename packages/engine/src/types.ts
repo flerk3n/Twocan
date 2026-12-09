@@ -1,6 +1,6 @@
 /**
  * Adapter interfaces. The engine has no DOM or React imports; browsers (and tests) provide
- * these (AGENTS.md, docs/ARCHITECTURE.md §8).
+ * these.
  */
 
 /** Two reliable, ordered channels to the peer, plus send-side backpressure for data. */

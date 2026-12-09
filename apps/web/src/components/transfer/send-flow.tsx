@@ -22,7 +22,7 @@ let nextKey = 0;
 const rowsOf = (entries: readonly Entry[]): FileRow[] =>
   entries.map((e) => ({ key: e.key, name: e.path, size: e.file.size, mime: e.file.type }));
 
-/** The whole send side: pick files, share, verify, transfer, done (docs/PRODUCT.md §4). */
+/** The whole send side: pick files, share, verify, transfer, done. */
 export function SendFlow() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [controller, setController] = useState<SendController | null>(null);
@@ -41,7 +41,7 @@ export function SendFlow() {
   );
   const dragging = useFileDrop(add, !locked);
 
-  // Create the room as soon as there is a first file, so the link is ready at once (D-039).
+  // Create the room as soon as there is a first file, so the link is ready at once.
   useEffect(() => {
     if (entries.length > 0 && !controller) {
       const c = new SendController((): SendFile[] => toSendFiles(entriesRef.current));
@@ -190,7 +190,7 @@ function ShareCard({
     hour: "numeric",
     minute: "2-digit",
   });
-  // The system share sheet, on phones and some desktops (SES-4).
+  // The system share sheet, on phones and some desktops.
   const canShare =
     typeof navigator.share === "function" && navigator.canShare?.({ url: share.link }) !== false;
 

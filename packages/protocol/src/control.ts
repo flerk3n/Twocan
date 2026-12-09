@@ -3,7 +3,7 @@ import { ERROR_CODES } from "./errors.ts";
 import { batchIdSchema } from "./ids.ts";
 import { CHUNK_SIZE, MAX_BATCH_FILES, MAX_MANIFEST_PAGE_FILES, MAX_PATH_LENGTH } from "./limits.ts";
 
-/** Peer control channel messages, validated after decryption (docs/ARCHITECTURE.md §7). */
+/** Peer control channel messages, validated after decryption. */
 
 const fileIdx = z
   .int()

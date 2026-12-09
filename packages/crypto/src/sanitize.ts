@@ -1,5 +1,5 @@
 /**
- * Turns a path from the peer into safe path segments (RCV-6, docs/ARCHITECTURE.md §8).
+ * Turns a path from the peer into safe path segments.
  *
  * Total function: never throws, always returns at least one segment. Every returned segment is
  * non-empty, is not `.` or `..`, contains no separator, control or bidi character, has no

@@ -1,5 +1,5 @@
 /**
- * Token buckets keyed by string (docs/ARCHITECTURE.md §6, SEC-5). Memory is bounded: once the
+ * Token buckets keyed by string. Memory is bounded: once the
  * table passes `maxKeys`, buckets that have refilled completely are dropped (they carry no
  * information), and if that is not enough the oldest are dropped.
  */
@@ -67,7 +67,7 @@ export class RateLimiter {
   }
 }
 
-/** Default limits per hashed network (docs/ARCHITECTURE.md §6). */
+/** Default limits per hashed network. */
 export type Limits = {
   creates: BucketRule;
   joins: BucketRule;

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { copy } from "@/copy";
 import { cn } from "@/lib/utils";
 
-/** The 4-emoji verification code (SEC-4), large enough to compare over a call. */
+/** The 4-emoji verification code, large enough to compare over a call. */
 export function SasCode({ sas }: { sas: readonly SasEmoji[] }) {
   return (
     <div className="rounded-xl border bg-muted/40 p-4" data-testid="sas">

@@ -5,7 +5,7 @@ type WakeLockApi = { request(type: "screen"): Promise<WakeLockSentinel> };
 
 /**
  * While `active`: asks before the tab closes, and keeps the screen awake so the device does not
- * sleep mid-transfer (UX-3). The wake lock is re-taken when the tab becomes visible again.
+ * sleep mid-transfer. The wake lock is re-taken when the tab becomes visible again.
  */
 export function useTransferGuard(active: boolean): void {
   useEffect(() => {

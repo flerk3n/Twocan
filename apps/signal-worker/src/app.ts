@@ -14,7 +14,7 @@ export type { Env } from "./env.ts";
 let keyer: NetworkKeyer | undefined;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-/** Network hash for rate limiting. The raw address is never stored or forwarded (SEC-7). */
+/** Network hash for rate limiting. The raw address is never stored or forwarded. */
 function networkKey(env: Env, ip: string): string {
   keyer ??= new NetworkKeyer(Date.now, random, env.NETWORK_SALT);
   return keyer.key(ip);

@@ -53,7 +53,7 @@ function StateIcon({ state, size }: { state?: FileState; size: number }) {
 }
 
 /**
- * Up to 200 rows, then a summary line (SEL-5 virtualizes this in M4). `onRemove` adds remove
+ * Up to 200 rows, then a summary line (a virtualized list is planned). `onRemove` adds remove
  * buttons; `stateOf` shows per-file progress.
  */
 export function FileList({

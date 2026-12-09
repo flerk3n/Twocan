@@ -15,7 +15,7 @@ import { ConnectionBadge, SasCode, Status } from "./bits";
 import { FileList, type FileRow } from "./file-list";
 import { DonePanel, ErrorPanel, ProgressPanel, RelayNotice } from "./panels";
 
-/** The whole receive side, from a link or a code (docs/PRODUCT.md §4). */
+/** The whole receive side, from a link or a code. */
 export function ReceiveFlow({ target, onDone }: { target: ReceiveTarget; onDone: () => void }) {
   const controller = useMemo(() => new ReceiveController(target), [target]);
   useEffect(() => {

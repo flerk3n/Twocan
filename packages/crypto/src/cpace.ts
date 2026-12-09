@@ -4,7 +4,7 @@ import { bytesToBigIntLE, concat, lvCat, lvSplit, utf8 } from "./bytes.ts";
 import { randomBytes } from "./random.ts";
 
 /**
- * CPace on ristretto255 with SHA-512, as specified in draft-irtf-cfrg-cpace-21 (D-010, D-055).
+ * CPace on ristretto255 with SHA-512, as specified in draft-irtf-cfrg-cpace-21.
  * Checked against the draft's Appendix B.3 test vectors in cpace.test.ts.
  *
  * Roles: the sender is the initiator (A), the receiver the responder (B). The exchange is

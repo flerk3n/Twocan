@@ -56,7 +56,7 @@ export class SenderSession {
   private readonly helloReceived = deferred<number[]>();
   private readonly decision = deferred<"all" | number[] | null>();
   private readonly acked = new Map<number, number>();
-  /** Flow control (D-015): bytes sent, and bytes the receiver has returned as credit. */
+  /** Flow control: bytes sent, and bytes the receiver has returned as credit. */
   private sentTotal = 0;
   private credited = 0;
   private selected: number[] = [];

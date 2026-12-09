@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 /**
- * Rate limits are keyed by a hash of the client's network, never the raw address (SEC-7):
+ * Rate limits are keyed by a hash of the client's network, never the raw address:
  * `HMAC(salt, network)` where the salt rotates daily. IPv6 addresses are reduced to their /64,
  * since one home or phone usually owns a whole /64.
  *

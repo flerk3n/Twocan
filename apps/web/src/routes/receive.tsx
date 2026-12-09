@@ -29,7 +29,7 @@ function ReceiveByCode() {
   );
 }
 
-/** Code entry with word suggestions; three typed letters are enough per word (D-067). */
+/** Code entry with word suggestions; three typed letters are enough per word. */
 function CodeForm({ onSubmit }: { onSubmit: (t: ReceiveTarget) => void }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState(false);

@@ -1,5 +1,5 @@
 /**
- * Short authentication string: 4 emoji (24 bits) both people compare (SEC-4).
+ * Short authentication string: 4 emoji (24 bits) both people compare.
  * The list is 64 easily named, visually distinct emoji, in the spirit of Matrix's SAS list.
  */
 export const SAS_EMOJI = [

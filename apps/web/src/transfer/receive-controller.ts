@@ -32,7 +32,7 @@ export type ReceiveState =
   | { kind: "joining" }
   | { kind: "verifying" }
   | { kind: "connecting"; sas: SasEmoji[] }
-  /** The offer is on screen; nothing is downloaded until the user accepts (RCV-1). */
+  /** The offer is on screen; nothing is downloaded until the user accepts. */
   | ({ kind: "offer"; blocked: ErrorCode | null } & Connected)
   | ({ kind: "choosing" } & Connected)
   | ({ kind: "active" } & Connected)
@@ -65,7 +65,7 @@ export class ReceiveController {
     }
   }
 
-  /** Opens the save dialog, then starts the transfer (D-017). */
+  /** Opens the save dialog, then starts the transfer. */
   async accept(): Promise<void> {
     const s = this.state.get();
     if (s.kind !== "offer" || s.blocked) return;

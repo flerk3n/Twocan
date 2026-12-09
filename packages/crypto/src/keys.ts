@@ -5,7 +5,7 @@ import { asBufferSource, concat, constantTimeEqual, lvCat, utf8 } from "./bytes.
 import type { CpaceResult } from "./cpace.ts";
 
 /**
- * Key schedule (docs/ARCHITECTURE.md §5). Every key is HKDF-SHA-256 over the CPace ISK,
+ * Key schedule. Every key is HKDF-SHA-256 over the CPace ISK,
  * salted with a hash of the channel id, session id and CPace transcript.
  */
 
@@ -32,7 +32,7 @@ export type SessionSecrets = {
   sig: Record<Direction, CryptoKey>;
   /** AES-256-GCM keys for control channel messages. */
   ctrl: Record<Direction, CryptoKey>;
-  /** Base secrets from which per-file data keys are derived (D-065). */
+  /** Base secrets from which per-file data keys are derived. */
   data: Record<Direction, Uint8Array>;
   /** Bytes for the short authentication string. */
   sas: Uint8Array;
@@ -93,7 +93,7 @@ export function verifyConfirmation(
   return constantTimeEqual(confirmationTag(secrets, peerRole), tag);
 }
 
-/** Per-file, per-attempt, per-epoch data key (D-065). */
+/** Per-file, per-attempt, per-epoch data key. */
 export function deriveDataKey(
   base: Uint8Array,
   fileIdx: number,

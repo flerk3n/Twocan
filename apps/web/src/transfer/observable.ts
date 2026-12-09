@@ -1,4 +1,4 @@
-/** Minimal store for `useSyncExternalStore` (D-006). */
+/** Minimal store for `useSyncExternalStore`. */
 export class Observable<T> {
   private readonly listeners = new Set<() => void>();
 

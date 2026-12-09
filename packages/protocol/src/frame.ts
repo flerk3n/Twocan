@@ -1,7 +1,7 @@
 import { AEAD_TAG_SIZE, FRAME_HEADER_SIZE, MAX_FRAME_SIZE } from "./limits.ts";
 
 /**
- * Data frame layout (docs/ARCHITECTURE.md §7):
+ * Data frame layout:
  *   ver u8 | type u8 | fileIdx u32 BE | chunk u64 BE | ciphertext ‖ tag
  * The 14-byte header is the AEAD additional data.
  */

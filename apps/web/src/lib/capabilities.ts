@@ -1,5 +1,5 @@
 /**
- * Platform tier by feature detection, never by user-agent string (D-001, PRODUCT §3).
+ * Platform tier by feature detection, never by user-agent string.
  *
  * `navigator.userAgentData` is a Chromium-engine API. It is absent in Firefox, Safari and every
  * iOS browser (all WebKit), which is how "Chromium only" is enforced without UA sniffing.

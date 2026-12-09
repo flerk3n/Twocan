@@ -8,7 +8,7 @@ import {
   TwocanError,
 } from "@twocan/protocol";
 
-/** Send-side backpressure watermarks for the data channel (D-015). */
+/** Send-side backpressure watermarks for the data channel. */
 export const DATA_HIGH_WATER = 8 * 1024 * 1024;
 export const DATA_LOW_WATER = 1024 * 1024;
 
@@ -44,7 +44,7 @@ export function toTwocanError(error: unknown, fallback: ErrorCode = "E_INTERNAL"
   });
 }
 
-/** Maps storage exceptions to user-facing codes (RCV-8). */
+/** Maps storage exceptions to user-facing codes. */
 export function writeErrorCode(error: unknown): ErrorCode {
   if (error instanceof TwocanError) return error.code;
   const name = (error as { name?: unknown } | null)?.name;

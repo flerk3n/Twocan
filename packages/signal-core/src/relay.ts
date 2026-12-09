@@ -5,7 +5,7 @@ import type { IceProvider } from "./ice.ts";
 import type { IceGrant, IceRequest } from "./room.ts";
 
 /**
- * Relay policy (D-045, D-046): a shared monthly pool kept under Cloudflare's free tier, and a
+ * Relay policy: a shared monthly pool kept under Cloudflare's free tier, and a
  * monthly allowance per browser. When either is used up, the room gets STUN only, so direct
  * transfers still work and the client explains why the relay is unavailable.
  */
@@ -15,7 +15,7 @@ export type RelayPolicy = {
   poolBytes: number;
   /** Relayed bytes one browser may use per month. */
   allowanceBytes: number;
-  /** Largest single relayed transfer; enforced by clients first (D-047). */
+  /** Largest single relayed transfer; enforced by clients first. */
   transferBytes: number;
 };
 

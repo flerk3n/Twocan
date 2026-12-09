@@ -1,7 +1,7 @@
 import { MAX_NAMEPLATE } from "@twocan/protocol";
 
 /**
- * Short numbers for spoken codes (D-022). Always hands out the smallest free number, so codes
+ * Short numbers for spoken codes. Always hands out the smallest free number, so codes
  * stay short ("7-otter-crisp-lamp"). A nameplate is held while its room waits for a receiver
  * and released once the receiver is confirmed or the room closes.
  */

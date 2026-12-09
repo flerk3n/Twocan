@@ -10,7 +10,7 @@ import {
   toBand,
 } from "@twocan/protocol";
 
-/** Builds the anonymous, banded outcome report (docs/ARCHITECTURE.md §9). */
+/** Builds the anonymous, banded outcome report. */
 export function buildReport(args: {
   role: "sender" | "receiver";
   phase: Phase;

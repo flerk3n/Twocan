@@ -1,4 +1,4 @@
-# Self-hosted signal server (D-044). Build from the repo root:
+# Self-hosted signal server. Build from the repo root:
 #   docker build -f infra/signal/Dockerfile -t twocan-signal .
 FROM node:22-slim AS build
 WORKDIR /repo

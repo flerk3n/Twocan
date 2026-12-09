@@ -3,7 +3,7 @@ import { asBufferSource, concat, utf8 } from "./bytes.ts";
 import { deriveDataKey } from "./keys.ts";
 
 /**
- * AES-256-GCM with counter nonces (D-013): 4 zero bytes ‖ 64-bit big-endian counter.
+ * AES-256-GCM with counter nonces: 4 zero bytes ‖ 64-bit big-endian counter.
  * Each key is used in one direction only, so a counter never repeats under a key.
  */
 
@@ -116,7 +116,7 @@ class DataKeys {
 }
 
 /**
- * Data frames (D-065). The key depends on file, resume attempt and epoch (2^20 chunks), and the
+ * Data frames. The key depends on file, resume attempt and epoch (2^20 chunks), and the
  * nonce is the chunk index, so no (key, nonce) pair is ever reused, even when a resume re-sends
  * a chunk. The frame header is the additional data.
  */

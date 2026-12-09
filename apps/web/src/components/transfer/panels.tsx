@@ -9,7 +9,7 @@ import { formatBytes, formatDuration, formatSpeed, percent, plural } from "@/lib
 import { ProgressBar, Sparkline } from "./bits";
 import { FileList, type FileRow } from "./file-list";
 
-/** Shown only when the connection is relayed (D-045): what a relay is, the limit and the meter. */
+/** Shown only when the connection is relayed: what a relay is, the limit and the meter. */
 export function RelayNotice({ relay, blocked }: { relay: RelayStatus; blocked?: boolean }) {
   return (
     <div
@@ -37,7 +37,7 @@ export function RelayNotice({ relay, blocked }: { relay: RelayStatus; blocked?: 
   );
 }
 
-/** Live progress for either side (XFR-3). */
+/** Live progress for either side. */
 export function ProgressPanel({
   store,
   rows,
@@ -96,7 +96,7 @@ export function ProgressPanel({
   );
 }
 
-/** Completed batch summary (XFR-5). */
+/** Completed batch summary. */
 export function DonePanel({
   store,
   rows,

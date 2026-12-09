@@ -9,7 +9,7 @@ const toPicked = (files: Iterable<File>): PickedFile[] =>
   [...files].map((file) => ({ file, path: file.name }));
 
 /**
- * File input plus page-wide drag and drop and paste (SEL-1). Folders arrive in M4 (SEL-3);
+ * File input plus page-wide drag and drop and paste. Folders are not supported yet;
  * dropped directories are skipped here because a `File` for a folder has no readable bytes.
  */
 export function useFileDrop(onFiles: (files: PickedFile[]) => void, enabled = true): boolean {

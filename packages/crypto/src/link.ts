@@ -9,7 +9,7 @@ import {
 import { randomBytes } from "./random.ts";
 
 /**
- * Share links: `https://<host>/r#<version>.<roomId>.<secret>` (D-021). Everything after `#`
+ * Share links: `https://<host>/r#<version>.<roomId>.<secret>`. Everything after `#`
  * stays in the browser, so no server ever receives the secret.
  */
 

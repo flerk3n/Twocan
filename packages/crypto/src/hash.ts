@@ -2,8 +2,8 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 /**
- * Streaming BLAKE3 per file (D-014). Pure JS from `@noble/hashes`, about 0.7 GB/s, far above
- * transport speed, so no WebAssembly is needed (D-066).
+ * Streaming BLAKE3 per file. Pure JS from `@noble/hashes`, about 0.7 GB/s, far above
+ * transport speed, so no WebAssembly is needed.
  */
 export type FileHasher = {
   update(bytes: Uint8Array): void;

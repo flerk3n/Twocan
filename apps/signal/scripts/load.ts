@@ -1,5 +1,5 @@
 /**
- * Load test for the self-hosted signal server (docs/PLAN.md M2).
+ * Load test for the self-hosted signal server.
  *
  *   pnpm --filter @twocan/signal load -- --rooms 5000 --pairs 1000
  *

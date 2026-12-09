@@ -20,7 +20,7 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RoomObject", "NameplateRegistry", "RelayLedgerObject"] }
   ],
-  // Approximate, per Cloudflare location (docs/ARCHITECTURE.md §6). Period must be 10 or 60 s.
+  // Approximate, per Cloudflare location. Period must be 10 or 60 s.
   "ratelimits": [
     { "name": "RL_CREATE", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "RL_JOIN", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },

@@ -45,7 +45,7 @@ export type SendState =
     }
   | { kind: "error"; code: ErrorCode };
 
-/** Relay credentials last 1 hour; refresh well before (D-062). */
+/** Relay credentials last 1 hour; refresh well before. */
 const ICE_REFRESH_MS = 45 * 60_000;
 
 const closedReasonCode = (reason: string): ErrorCode =>
@@ -58,7 +58,7 @@ const closedReasonCode = (reason: string): ErrorCode =>
         : "E_PEER_LEFT";
 
 /**
- * Drives one send (docs/ARCHITECTURE.md §3): room → share → handshake (rejecting wrong codes)
+ * Drives one send: room → share → handshake (rejecting wrong codes)
  * → WebRTC → engine. Files are read when the receiver connects, so the sender can still add
  * or remove files while waiting.
  */
@@ -85,7 +85,7 @@ export class SendController {
     }
   }
 
-  /** Stops everything and invalidates the link (SES-6). */
+  /** Stops everything and invalidates the link. */
   cancel(): void {
     if (this.stopped) return;
     const s = this.state.get();

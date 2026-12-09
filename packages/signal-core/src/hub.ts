@@ -76,7 +76,7 @@ type Connection = {
 export const noopMetrics: Metrics = { count() {}, report() {} };
 
 /**
- * All rooms of one process, in memory (self-hosting, D-044, and tests). The hosted service runs
+ * All rooms of one process, in memory (self-hosting, and tests). The hosted service runs
  * the same `Room` logic inside one Durable Object per room instead.
  */
 export class SignalHub {

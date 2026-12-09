@@ -63,7 +63,7 @@ type OpenFile = {
 };
 
 /**
- * Receiver side of one batch (docs/ARCHITECTURE.md §7).
+ * Receiver side of one batch.
  *
  * The data channel and the control channel are not ordered relative to each other, so the data
  * stream describes itself: each frame carries its file index and chunk number. A file opens when

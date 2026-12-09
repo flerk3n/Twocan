@@ -9,7 +9,7 @@ import { ERROR_CODES } from "./errors.ts";
 import { roomIdSchema, sidSchema, tokenSchema } from "./ids.ts";
 import { MAX_NAMEPLATE, MAX_SIGNAL_PAYLOAD_CHARS } from "./limits.ts";
 
-/** Signal server WebSocket protocol (docs/ARCHITECTURE.md §6). JSON text frames, `t` discriminates. */
+/** Signal server WebSocket protocol. JSON text frames, `t` discriminates. */
 
 const version = z.int().min(1).max(1000);
 const nameplate = z.int().min(1).max(MAX_NAMEPLATE);
@@ -38,7 +38,7 @@ export const iceServersSchema = z.array(iceServerSchema).max(8);
 export type IceServer = z.infer<typeof iceServerSchema>;
 
 /**
- * Whether relay (TURN) servers were included, and why not (D-045, D-046). `poolUsedPct` feeds
+ * Whether relay (TURN) servers were included, and why not. `poolUsedPct` feeds
  * the meter shown only to relay users; `allowanceLeft` is this browser's remaining bytes this
  * month; `transferLimit` is the most one relayed transfer may carry.
  */
@@ -67,7 +67,7 @@ export const reportSchema = z.strictObject({
   relayedBand: band(SIZE_BAND_EDGES),
   /**
    * Relayed bytes in 10 MB units, rounded up. Coarse on purpose: enough to charge the relay
-   * allowance (D-046) without revealing exact sizes. 0 for direct transfers.
+   * allowance without revealing exact sizes. 0 for direct transfers.
    */
   relayedUnits: z.int().min(0).max(100_000),
 });
@@ -175,7 +175,7 @@ export function parseConnectIntent(url: URL): ConnectIntent | null {
 
 /**
  * Keepalives are sent as these exact strings, so the hosted server can answer them without
- * waking its Durable Object (D-063).
+ * waking its Durable Object.
  */
 export const PING_TEXT = '{"t":"ping","v":1}';
 export const PONG_TEXT = '{"t":"pong"}';

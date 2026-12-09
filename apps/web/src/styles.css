@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens (docs/PRODUCT.md §7). Neutral zinc surfaces, one accent: Beak Orange.
+ * Design tokens. Neutral zinc surfaces, one accent: Beak Orange.
  * Text on the accent is near-black, which passes WCAG AA; white on orange would not.
  */
 :root {

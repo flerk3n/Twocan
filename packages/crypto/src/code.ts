@@ -4,7 +4,7 @@ import { randomInt } from "./random.ts";
 import { WORDLIST } from "./wordlist.ts";
 
 /**
- * Spoken codes: `<nameplate>-<word>-<word>-<word>`, e.g. `7-otter-crisp-lamp` (D-022).
+ * Spoken codes: `<nameplate>-<word>-<word>-<word>`, e.g. `7-otter-crisp-lamp`.
  * Only the nameplate goes to the signal server; the words are the CPace password.
  */
 

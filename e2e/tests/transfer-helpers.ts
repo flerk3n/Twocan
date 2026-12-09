@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 
 /**
- * Replaces the native save dialogs with OPFS handles (D-027), so the real File System Access
+ * Replaces the native save dialogs with OPFS handles, so the real File System Access
  * write path runs without a human. Files land in OPFS under `received/`.
  */
 export const OPFS_PICKERS = () => {

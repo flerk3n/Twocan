@@ -10,7 +10,7 @@ import {
 export type GuardResult = { ok: true; message: ClientMessage } | { ok: false; code: ErrorCode };
 
 /**
- * Validates one text frame from a client (docs/ARCHITECTURE.md §6): size, JSON, schema and
+ * Validates one text frame from a client: size, JSON, schema and
  * protocol version. Never echoes the input back.
  */
 export function parseClientMessage(text: unknown): GuardResult {

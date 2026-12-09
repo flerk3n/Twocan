@@ -1,7 +1,7 @@
 import type { FileSink, FileSource, IncomingFile, SendFile, SinkFactory } from "@twocan/engine";
 
 /**
- * Browser sources and sinks (docs/ARCHITECTURE.md §8). Reading a `File` that changed on disk
+ * Browser sources and sinks. Reading a `File` that changed on disk
  * rejects with `NotReadableError`, which the engine reports as `E_SOURCE_CHANGED`.
  */
 
@@ -39,7 +39,7 @@ type Picker = {
   }): Promise<FileSystemDirectoryHandle>;
 };
 
-/** Opens the right picker for the offer (D-017). Rejects with `AbortError` if dismissed. */
+/** Opens the right picker for the offer. Rejects with `AbortError` if dismissed. */
 export async function pickSaveTarget(files: readonly IncomingFile[]): Promise<SaveTarget> {
   const w = window as unknown as Picker;
   const only = files.length === 1 ? files[0] : undefined;
@@ -51,7 +51,7 @@ export async function pickSaveTarget(files: readonly IncomingFile[]): Promise<Sa
   return { kind: "directory", handle };
 }
 
-/** Writes straight to disk. Aborted files leave nothing behind (RCV-4). */
+/** Writes straight to disk. Aborted files leave nothing behind. */
 export function diskSinks(target: SaveTarget): SinkFactory {
   return {
     async open(file) {
@@ -92,7 +92,7 @@ async function writableSink(
       if (done) return;
       done = true;
       await writable.abort().catch(() => {});
-      // The (empty) entry already exists in both modes; remove it (D-059, RCV-4).
+      // The (empty) entry already exists in both modes; remove it.
       await created.remove().catch(() => {});
     },
   };

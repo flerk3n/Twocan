@@ -3,10 +3,10 @@
 const KiB = 1024;
 const MiB = 1024 * KiB;
 
-/** Plaintext bytes per data frame (D-040, D-057). */
+/** Plaintext bytes per data frame. */
 export const CHUNK_SIZE = 64 * KiB;
 
-/** Data frame header: version, type, file index, chunk index (docs/ARCHITECTURE.md §7). */
+/** Data frame header: version, type, file index, chunk index. */
 export const FRAME_HEADER_SIZE = 14;
 
 /** AES-GCM authentication tag. */
@@ -15,10 +15,10 @@ export const AEAD_TAG_SIZE = 16;
 /** Largest data frame on the wire. Must stay below Chrome's SCTP maxMessageSize (262,144). */
 export const MAX_FRAME_SIZE = FRAME_HEADER_SIZE + CHUNK_SIZE + AEAD_TAG_SIZE;
 
-/** Chunks encrypted under one derived key before rotating (D-065). 2^20 × 64 KiB = 64 GiB. */
+/** Chunks encrypted under one derived key before rotating. 2^20 × 64 KiB = 64 GiB. */
 export const CHUNKS_PER_KEY_EPOCH = 2 ** 20;
 
-/** Receiver credit window: bytes the sender may have in flight beyond what is written (D-015). */
+/** Receiver credit window: bytes the sender may have in flight beyond what is written. */
 export const CREDIT_WINDOW_BYTES = 16 * MiB;
 
 /** Largest decrypted control message, so a manifest page always fits one SCTP message. */
@@ -42,8 +42,8 @@ export const MAX_PATH_LENGTH = 4096;
 /** Largest nameplate the signal server hands out. */
 export const MAX_NAMEPLATE = 99_999;
 
-/** Relayed transfers may carry at most this many bytes (D-045). Decimal, as users see it. */
+/** Relayed transfers may carry at most this many bytes. Decimal, as users see it. */
 export const RELAY_MAX_TRANSFER_BYTES = 5_000_000_000;
 
-/** How long peers try to reconnect and resume after a drop (XFR-7). */
+/** How long peers try to reconnect and resume after a drop. */
 export const RESUME_WINDOW_MS = 120_000;

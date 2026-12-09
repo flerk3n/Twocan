@@ -13,7 +13,7 @@ import {
 } from "@twocan/protocol";
 
 /**
- * One room (docs/ARCHITECTURE.md §6): a sender slot and at most one receiver slot.
+ * One room: a sender slot and at most one receiver slot.
  * Pure logic. Adapters deliver events and implement `RoomHost`; the room never touches sockets,
  * timers or storage directly, so the Cloudflare and Node adapters behave identically.
  */
@@ -28,7 +28,7 @@ export type RoomTimings = {
   graceMs: number;
   /** Hard cap on a room's lifetime. */
   maxLifetimeMs: number;
-  /** Failed key confirmations before the room closes (D-023). */
+  /** Failed key confirmations before the room closes. */
   maxFailures: number;
 };
 
@@ -62,7 +62,7 @@ export type RoomState = {
   failures: number;
   sender: Slot;
   receiver: Slot | null;
-  /** Relayed bytes each side has reported so far (D-046). */
+  /** Relayed bytes each side has reported so far. */
   relayed: { sender: number; receiver: number };
 };
 
@@ -349,7 +349,7 @@ export class Room {
     if (this.state.sender.conn) this.host.send(this.state.sender.conn, { t: "peer-joined", sid });
   }
 
-  /** Counts the outcome and charges relayed bytes (D-046). Reports only ever increase usage. */
+  /** Counts the outcome and charges relayed bytes. Reports only ever increase usage. */
   private onReport(role: Role, report: Report): void {
     this.host.report(report);
     const bytes = report.relayedUnits * RELAY_UNIT_BYTES;

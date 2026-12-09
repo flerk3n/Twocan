@@ -25,7 +25,7 @@ import { type Env, H_NAMEPLATE, H_NETWORK, H_ROOM } from "./env.ts";
 type Attachment = { conn: string; intent: ConnectIntent; network: string };
 
 /**
- * One Durable Object per room (D-042, D-063). Runs the shared `Room` logic. WebSockets use the
+ * One Durable Object per room. Runs the shared `Room` logic. WebSockets use the
  * Hibernation API, so an idle room costs nothing; keepalives are answered by the runtime.
  */
 export class RoomObject extends DurableObject<Env> {
@@ -45,7 +45,7 @@ export class RoomObject extends DurableObject<Env> {
         ? cloudflareIceProvider({
             keyId: env.TURN_KEY_ID,
             apiToken: env.TURN_KEY_API_TOKEN,
-            // Tag credentials by room so relay usage can be read and capped per room (D-061).
+            // Tag credentials by room so relay usage can be read and capped per room.
             quotaKey: (r) => `room:${r.roomId}`,
           })
         : stunOnlyProvider();
@@ -220,7 +220,7 @@ export class RoomObject extends DurableObject<Env> {
           this.env.RELAY.getByName("global").record(browserToken, allowanceBytes, poolBytes),
         );
       },
-      // Aggregate outcome analytics arrive with Workers Analytics Engine (M4).
+      // Aggregate outcome analytics are not recorded on the hosted service yet.
       report: () => {},
       now: Date.now,
       randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),

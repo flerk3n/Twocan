@@ -1,4 +1,4 @@
-/** Wire protocol version. Bump only for breaking changes; clients support this and the previous one (D-032). */
+/** Wire protocol version. Bump only for breaking changes; clients support this and the previous one. */
 export const PROTOCOL_VERSION = 1;
 
 /** Oldest protocol version this build can still talk to. */

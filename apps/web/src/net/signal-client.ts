@@ -25,7 +25,7 @@ export function signalBaseUrl(): string {
 }
 
 /**
- * One WebSocket to the signal server (docs/ARCHITECTURE.md §6). Server messages are validated
+ * One WebSocket to the signal server. Server messages are validated
  * before anyone sees them; anything invalid closes the socket.
  */
 export class SignalClient {

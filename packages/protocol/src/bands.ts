@@ -1,5 +1,5 @@
 /**
- * Outcome reports carry bands, never exact values (docs/ARCHITECTURE.md §9).
+ * Outcome reports carry bands, never exact values.
  * A band is the index of the first edge greater than the value; the last band is open-ended.
  */
 const MB = 1_000_000;

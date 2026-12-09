@@ -51,9 +51,9 @@ const SPEED_SMOOTHING = 0.3;
 const EMIT_INTERVAL_MS = 100;
 
 /**
- * Snapshot store for `useSyncExternalStore` (D-006). Phase and file changes publish at once;
+ * Snapshot store for `useSyncExternalStore`. Phase and file changes publish at once;
  * byte progress is coalesced to one publish per 100 ms, checked on each progress event
- * rather than on a timer (D-034).
+ * rather than on a timer.
  */
 export class TransferStore {
   private snapshot: TransferSnapshot;

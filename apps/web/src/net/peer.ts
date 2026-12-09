@@ -8,9 +8,9 @@ import { type ConnectionType, type IceServer, TwocanError } from "@twocan/protoc
 import { z } from "zod";
 
 /**
- * WebRTC between the two browsers (docs/ARCHITECTURE.md §7). Two channels with fixed ids
+ * WebRTC between the two browsers. Two channels with fixed ids
  * (`negotiated: true`), so neither side waits for `ondatachannel`. Only the sender offers.
- * SDP and ICE travel sealed (D-011); the DTLS fingerprints in the SDP are thereby authenticated.
+ * SDP and ICE travel sealed; the DTLS fingerprints in the SDP are thereby authenticated.
  */
 
 const peerSignalSchema = z.discriminatedUnion("t", [
@@ -82,7 +82,7 @@ export class Peer {
     this.ready = this.connect();
   }
 
-  /** Replaces TURN credentials during a long relayed transfer (D-062). */
+  /** Replaces TURN credentials during a long relayed transfer. */
   updateIce(ice: IceServer[]): void {
     const config = this.pc.getConfiguration();
     this.pc.setConfiguration({ ...config, iceServers: ice as RTCIceServer[] });
@@ -208,7 +208,7 @@ function withTimeout<T>(
   return Promise.race([p, timeout, ...races]).finally(() => clearTimeout(timer));
 }
 
-/** Direct or relayed, from the selected candidate pair (CON-4). */
+/** Direct or relayed, from the selected candidate pair. */
 export async function connectionType(pc: RTCPeerConnection): Promise<ConnectionType> {
   const stats = await pc.getStats();
   let pairId: string | undefined;

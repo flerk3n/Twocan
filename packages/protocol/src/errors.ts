@@ -1,6 +1,6 @@
 /**
  * Every failure the user can see. Each code maps to copy in `apps/web/src/copy/errors.ts`.
- * See docs/ARCHITECTURE.md §10.
+ *
  */
 export const ERROR_CODES = [
   "E_UNSUPPORTED_BROWSER",

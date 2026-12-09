@@ -3,7 +3,7 @@ import { encode } from "uqr";
 import { cn } from "@/lib/utils";
 
 /**
- * QR code drawn as one SVG path by React, so no HTML strings are injected (Trusted Types, D-030).
+ * QR code drawn as one SVG path by React, so no HTML strings are injected (Trusted Types).
  */
 export function QrCode({
   value,

@@ -22,7 +22,7 @@ test("sends one file by link, intact, and shows matching emoji on both sides", a
   const { link } = await share(people.sender, [file]);
 
   await people.receiver.goto(link);
-  // The secret leaves the address bar as soon as it is read (D-021).
+  // The secret leaves the address bar as soon as it is read.
   await expect.poll(() => people.receiver.url()).not.toContain("#");
   await expect(people.receiver.getByTestId("offer")).toBeVisible({ timeout: 30_000 });
   await expect(people.sender.getByTestId("sas")).toBeVisible();

@@ -10,7 +10,7 @@ import {
 import type { Env } from "./env.ts";
 
 /**
- * Global relay usage for the hosted service (`getByName("global")`, D-045, D-046). Keys carry
+ * Global relay usage for the hosted service (`getByName("global")`). Keys carry
  * the month, so a new month starts from zero without a reset job; an alarm on the 2nd of each
  * month deletes the previous month's keys.
  */

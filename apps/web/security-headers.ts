@@ -1,5 +1,5 @@
 /**
- * Production response headers (docs/ARCHITECTURE.md §12, D-030).
+ * Production response headers.
  * Used for the Cloudflare Pages `_headers` file and for `vite preview`, so E2E tests run under the real CSP.
  * Not applied to `vite dev`, whose HMR needs inline scripts.
  */

@@ -1,7 +1,7 @@
 import { nextAvailableName, sanitizePath } from "@twocan/crypto";
 
 /**
- * Turns the sender's paths into safe, unique receiver paths (RCV-6, SEL-4).
+ * Turns the sender's paths into safe, unique receiver paths.
  * Comparison is case-insensitive because macOS and Windows folders usually are. A file never
  * takes the name of a folder in the batch, and a folder never takes the name of a file.
  */

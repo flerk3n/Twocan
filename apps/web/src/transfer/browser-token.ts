@@ -4,7 +4,7 @@ import { toBase64Url, tokenSchema } from "@twocan/protocol";
 const KEY = "twocan-browser-token";
 
 /**
- * Anonymous random token used only to count this browser's monthly relay allowance (D-046).
+ * Anonymous random token used only to count this browser's monthly relay allowance.
  * Not tied to a person; clearing site data creates a new one.
  */
 export function browserToken(): string {

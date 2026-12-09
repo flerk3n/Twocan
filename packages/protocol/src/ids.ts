@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { base64UrlLength } from "./encoding.ts";
 
-/** Random identifier sizes in bytes. See docs/ARCHITECTURE.md §4. */
+/** Random identifier sizes in bytes. */
 export const ROOM_ID_BYTES = 12;
 export const LINK_SECRET_BYTES = 16;
 export const SID_BYTES = 16;
