@@ -2,16 +2,16 @@
 
 Send files of any size straight from your browser to someone else's. End-to-end encrypted, never uploaded, no account, no install.
 
-> **Status:** early development (milestone M0). Transfers do not work yet. See [`docs/PLAN.md`](docs/PLAN.md).
+Private, proprietary project. Staging: https://twocan-7fr.pages.dev.
 
 ## How it works
 1. Drop files on the page. You get a link, a QR code and a short code.
 2. The other person opens the link and accepts.
 3. Files stream directly between the two browsers over WebRTC and are written straight to their disk.
 
-Keys are derived in the two browsers and never reach a server. If your networks block a direct connection, an encrypted relay carries the data (up to 5 GB per transfer). Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Keys are derived in the two browsers and never reach a server. If your networks block a direct connection, an encrypted relay carries the data (up to 5 GB per transfer).
 
-Works in Chromium browsers (Chrome, Edge, Brave, Opera, Arc, Vivaldi) on desktop, and in Chrome on Android with limits.
+Works in Chromium browsers (Chrome, Edge, Brave, Opera, Arc, Vivaldi) on desktop.
 
 ## Develop
 Requires Node.js 22.12+ and pnpm 10.
@@ -24,10 +24,7 @@ pnpm --filter @twocan/e2e install-browsers   # once
 pnpm test:e2e
 ```
 
-Read [`AGENTS.md`](AGENTS.md) for conventions and [`docs/`](docs) for the product spec, architecture and decisions.
-
-## Self-hosting
-Planned for v1.0: one Docker Compose file running the web app, the Node signal server and coturn.
+Project docs (plan, architecture, decisions) are kept outside the repository.
 
 ## License
-[MIT](LICENSE)
+Proprietary, all rights reserved. See [`LICENSE`](LICENSE).

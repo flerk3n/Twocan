@@ -259,11 +259,18 @@ export class Room {
   disconnect(conn: string): void {
     const role = this.roleOf(conn);
     if (!role || this.closed) return;
+    const peer = this.peerSlot(role);
+    if (peer?.conn) this.host.send(peer.conn, { t: "peer-left" });
+    // A receiver that leaves before key confirmation frees the slot at once, so a reload or the
+    // right person can join without waiting out the grace period.
+    if (role === "receiver" && this.state.phase === "paired") {
+      this.clearReceiver();
+      this.save();
+      return;
+    }
     const slot = this.slot(role);
     slot.conn = null;
     slot.disconnectedAt = this.host.now();
-    const peer = this.peerSlot(role);
-    if (peer?.conn) this.host.send(peer.conn, { t: "peer-left" });
     this.save();
   }
 

@@ -7,7 +7,11 @@ console.log(
   JSON.stringify({
     msg: "twocan signal (node) listening",
     port: server.port,
-    turn: config.TURN_SECRET ? "coturn" : "stun-only",
+    turn: config.CLOUDFLARE_TURN_KEY_ID
+      ? "cloudflare"
+      : config.TURN_SECRET
+        ? "coturn"
+        : "stun-only",
     origins: config.ALLOWED_ORIGINS.length > 0 ? config.ALLOWED_ORIGINS.length : "any",
   }),
 );

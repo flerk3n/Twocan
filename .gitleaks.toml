@@ -1,0 +1,13 @@
+title = "Twocan secret scan"
+
+[extend]
+useDefault = true
+
+# The scan flagged three fake values in unit tests ("0123456789abcdef…" used as a coturn secret).
+# Nothing else is allowed: real keys elsewhere still fail the build.
+[[allowlists]]
+description = "Fake coturn secrets in unit tests"
+paths = [
+  '''packages/signal-core/src/relay\.test\.ts''',
+  '''apps/signal/src/server\.test\.ts''',
+]

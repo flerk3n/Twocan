@@ -2,7 +2,7 @@
   "name": "@twocan/signal-worker",
   "description": "Hosted signal service on Cloudflare Workers + Durable Objects",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8787",

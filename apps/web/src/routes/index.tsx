@@ -1,6 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { Features } from "@/components/features";
-import { SendCard } from "@/components/send-card";
+import { SendFlow } from "@/components/transfer/send-flow";
 import { UnsupportedBrowser } from "@/components/unsupported-browser";
 import { copy } from "@/copy";
 import { browserCapabilities } from "@/lib/capabilities";
@@ -26,9 +27,15 @@ function Home() {
       </section>
 
       <section className="mx-auto mt-10 max-w-xl px-5" data-tier={caps.tier}>
-        {caps.tier === "unsupported" ? <UnsupportedBrowser missing={caps.missing} /> : <SendCard />}
-        <p className="mt-3 text-center font-mono text-[11px] text-muted-foreground/80">
-          {copy.home.preview}
+        {caps.tier === "unsupported" ? <UnsupportedBrowser missing={caps.missing} /> : <SendFlow />}
+        <p className="mt-4 text-center">
+          <Link
+            to="/receive"
+            className="inline-flex items-center gap-1 text-muted-foreground text-sm underline-offset-4 hover:text-foreground hover:underline"
+          >
+            {copy.home.receive}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </p>
       </section>
 

@@ -1,7 +1,7 @@
 {
   "name": "@twocan/e2e",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "e2e": "playwright test",

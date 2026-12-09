@@ -1,0 +1,227 @@
+import {
+  DATA_LOW_WATER,
+  type PeerTransport,
+  type SealedSignaling,
+  type TransportHandlers,
+} from "@twocan/engine";
+import { type ConnectionType, type IceServer, TwocanError } from "@twocan/protocol";
+import { z } from "zod";
+
+/**
+ * WebRTC between the two browsers (docs/ARCHITECTURE.md §7). Two channels with fixed ids
+ * (`negotiated: true`), so neither side waits for `ondatachannel`. Only the sender offers.
+ * SDP and ICE travel sealed (D-011); the DTLS fingerprints in the SDP are thereby authenticated.
+ */
+
+const peerSignalSchema = z.discriminatedUnion("t", [
+  z.strictObject({
+    t: z.literal("sdp"),
+    type: z.enum(["offer", "answer"]),
+    sdp: z.string().max(64 * 1024),
+  }),
+  z.strictObject({
+    t: z.literal("ice"),
+    candidate: z
+      .strictObject({
+        candidate: z.string().max(1024),
+        sdpMid: z.string().max(64).nullable().optional(),
+        sdpMLineIndex: z.int().min(0).max(64).nullable().optional(),
+        usernameFragment: z.string().max(256).nullable().optional(),
+      })
+      .nullable(),
+  }),
+]);
+type PeerSignal = z.infer<typeof peerSignalSchema>;
+
+const CONNECT_TIMEOUT_MS = 30_000;
+
+export type PeerReady = { transport: PeerTransport; connection: ConnectionType };
+
+export class Peer {
+  readonly ready: Promise<PeerReady>;
+  private readonly pc: RTCPeerConnection;
+  private readonly ctrl: RTCDataChannel;
+  private readonly data: RTCDataChannel;
+  private remoteSet = false;
+  private pendingCandidates: RTCIceCandidateInit[] = [];
+  private closed = false;
+
+  constructor(
+    private readonly role: "sender" | "receiver",
+    ice: IceServer[],
+    private readonly signaling: SealedSignaling,
+    options: { relayOnly?: boolean } = {},
+  ) {
+    this.pc = new RTCPeerConnection({
+      iceServers: ice as RTCIceServer[],
+      iceTransportPolicy: options.relayOnly ? "relay" : "all",
+    });
+    this.ctrl = this.pc.createDataChannel("ctrl", { negotiated: true, id: 0, ordered: true });
+    this.data = this.pc.createDataChannel("data", { negotiated: true, id: 1, ordered: true });
+    for (const ch of [this.ctrl, this.data]) ch.binaryType = "arraybuffer";
+    this.data.bufferedAmountLowThreshold = DATA_LOW_WATER;
+
+    this.pc.addEventListener("icecandidate", (e) => {
+      const c = e.candidate;
+      void this.send({
+        t: "ice",
+        candidate: c
+          ? {
+              candidate: c.candidate,
+              sdpMid: c.sdpMid,
+              sdpMLineIndex: c.sdpMLineIndex,
+              usernameFragment: c.usernameFragment,
+            }
+          : null,
+      });
+    });
+    signaling.onMessage(
+      (m) => void this.onSignal(m),
+      () => this.close(),
+    );
+    this.ready = this.connect();
+  }
+
+  /** Replaces TURN credentials during a long relayed transfer (D-062). */
+  updateIce(ice: IceServer[]): void {
+    const config = this.pc.getConfiguration();
+    this.pc.setConfiguration({ ...config, iceServers: ice as RTCIceServer[] });
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.ctrl.close();
+    this.data.close();
+    this.pc.close();
+  }
+
+  private async connect(): Promise<PeerReady> {
+    if (this.role === "sender") {
+      await this.pc.setLocalDescription(await this.pc.createOffer());
+      const local = this.pc.localDescription as RTCSessionDescription;
+      await this.send({ t: "sdp", type: "offer", sdp: local.sdp });
+    }
+    await withTimeout(
+      Promise.all([opened(this.ctrl), opened(this.data)]),
+      CONNECT_TIMEOUT_MS,
+      () => new TwocanError("E_ICE_FAILED", "no connection between the browsers"),
+      this.failedPromise(),
+    );
+    return { transport: this.transport(), connection: await connectionType(this.pc) };
+  }
+
+  private failedPromise(): Promise<never> {
+    return new Promise((_, reject) => {
+      this.pc.addEventListener("connectionstatechange", () => {
+        if (this.pc.connectionState === "failed") reject(new TwocanError("E_ICE_FAILED"));
+      });
+    });
+  }
+
+  private async send(message: PeerSignal): Promise<void> {
+    if (!this.closed) await this.signaling.send(message);
+  }
+
+  private async onSignal(raw: unknown): Promise<void> {
+    const parsed = peerSignalSchema.safeParse(raw);
+    if (!parsed.success || this.closed) return;
+    const m = parsed.data;
+    if (m.t === "sdp") {
+      // Only the sender offers and only the receiver answers.
+      if ((m.type === "offer") !== (this.role === "receiver")) return;
+      await this.pc.setRemoteDescription({ type: m.type, sdp: m.sdp });
+      this.remoteSet = true;
+      for (const c of this.pendingCandidates.splice(0))
+        await this.pc.addIceCandidate(c).catch(() => {});
+      if (m.type === "offer") {
+        await this.pc.setLocalDescription(await this.pc.createAnswer());
+        const local = this.pc.localDescription as RTCSessionDescription;
+        await this.send({ t: "sdp", type: "answer", sdp: local.sdp });
+      }
+      return;
+    }
+    if (!m.candidate) return;
+    if (this.remoteSet) await this.pc.addIceCandidate(m.candidate).catch(() => {});
+    else if (this.pendingCandidates.length < 64) this.pendingCandidates.push(m.candidate);
+  }
+
+  private transport(): PeerTransport {
+    const { ctrl, data, pc } = this;
+    let handlers: TransportHandlers | undefined;
+    const early: { ch: "ctrl" | "data"; bytes: Uint8Array }[] = [];
+    let closedOnce = false;
+    const onClose = () => {
+      if (closedOnce) return;
+      closedOnce = true;
+      handlers?.onClose();
+    };
+    ctrl.onmessage = (e) => {
+      const bytes = new Uint8Array(e.data as ArrayBuffer);
+      if (handlers) handlers.onControl(bytes);
+      else early.push({ ch: "ctrl", bytes });
+    };
+    data.onmessage = (e) => {
+      const bytes = new Uint8Array(e.data as ArrayBuffer);
+      if (handlers) handlers.onData(bytes);
+      else early.push({ ch: "data", bytes });
+    };
+    data.onbufferedamountlow = () => handlers?.onDataDrain();
+    ctrl.onclose = onClose;
+    data.onclose = onClose;
+    pc.addEventListener("connectionstatechange", () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") onClose();
+    });
+    return {
+      sendControl: (m) => ctrl.readyState === "open" && ctrl.send(m as Uint8Array<ArrayBuffer>),
+      sendData: (f) => data.readyState === "open" && data.send(f as Uint8Array<ArrayBuffer>),
+      get dataBufferedAmount() {
+        return data.bufferedAmount;
+      },
+      connect: (h) => {
+        handlers = h;
+        for (const m of early.splice(0)) (m.ch === "ctrl" ? h.onControl : h.onData)(m.bytes);
+      },
+      close: () => this.close(),
+    };
+  }
+}
+
+function opened(ch: RTCDataChannel): Promise<void> {
+  if (ch.readyState === "open") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    ch.addEventListener("open", () => resolve(), { once: true });
+    ch.addEventListener("close", () => reject(new TwocanError("E_ICE_FAILED")), { once: true });
+  });
+}
+
+function withTimeout<T>(
+  p: Promise<T>,
+  ms: number,
+  error: () => Error,
+  ...races: Promise<never>[]
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(error()), ms);
+  });
+  return Promise.race([p, timeout, ...races]).finally(() => clearTimeout(timer));
+}
+
+/** Direct or relayed, from the selected candidate pair (CON-4). */
+export async function connectionType(pc: RTCPeerConnection): Promise<ConnectionType> {
+  const stats = await pc.getStats();
+  let pairId: string | undefined;
+  stats.forEach((s) => {
+    if (s.type === "transport" && s.selectedCandidatePairId) pairId = s.selectedCandidatePairId;
+  });
+  const pair = pairId ? stats.get(pairId) : undefined;
+  if (!pair) return "none";
+  const local = stats.get(pair.localCandidateId);
+  const remote = stats.get(pair.remoteCandidateId);
+  if (local?.candidateType !== "relay" && remote?.candidateType !== "relay") return "direct";
+  const proto = (local?.candidateType === "relay" ? local.relayProtocol : remote?.relayProtocol) as
+    | string
+    | undefined;
+  return proto === "tls" ? "relay-tls" : proto === "tcp" ? "relay-tcp" : "relay-udp";
+}

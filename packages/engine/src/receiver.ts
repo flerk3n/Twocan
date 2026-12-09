@@ -156,6 +156,11 @@ export class ReceiverSession {
     this.finished.resolve();
   }
 
+  /** Ends the session with `code` and tells the sender, e.g. `E_RELAY_TOO_LARGE`. */
+  abort(code: ErrorCode): void {
+    this.fail(new TwocanError(code));
+  }
+
   cancel(): void {
     if (isFinished(this.store.phase)) return;
     this.control.send({ t: "cancel", scope: "batch" }).catch(() => {});
@@ -164,9 +169,12 @@ export class ReceiverSession {
     this.finished.resolve();
   }
 
-  /** Resolves when the batch ends, whatever the outcome; see `store.phase`. */
+  /**
+   * Resolves when the batch ends, whatever the outcome (see `store.phase`), and only after any
+   * partial file has been aborted, so callers never see "finished" with a partial file on disk.
+   */
   done(): Promise<void> {
-    return this.finished.promise;
+    return this.finished.promise.then(() => this.queue);
   }
 
   private enqueue(fn: () => Promise<void> | void): void {

@@ -28,6 +28,9 @@ export const configSchema = z
     /** coturn `static-auth-secret`. Without it the server hands out STUN only. */
     TURN_SECRET: z.string().min(16).optional(),
     STUN_URLS: list,
+    /** Use Cloudflare Realtime TURN instead of coturn (key from dashboard → Realtime → TURN). */
+    CLOUDFLARE_TURN_KEY_ID: z.string().min(8).optional(),
+    CLOUDFLARE_TURN_API_TOKEN: z.string().min(8).optional(),
     TURN_URLS: list,
     /** Serve `/metrics` (Prometheus text). Keep it on an internal network. */
     METRICS: bool,
@@ -44,6 +47,13 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid configuration: ${issues}`);
+  }
+  if (
+    Boolean(parsed.data.CLOUDFLARE_TURN_KEY_ID) !== Boolean(parsed.data.CLOUDFLARE_TURN_API_TOKEN)
+  ) {
+    throw new Error(
+      "Invalid configuration: set both CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN",
+    );
   }
   if (parsed.data.TURN_SECRET && parsed.data.TURN_URLS.length === 0) {
     throw new Error("Invalid configuration: TURN_URLS is required when TURN_SECRET is set");

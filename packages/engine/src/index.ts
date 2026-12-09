@@ -1,4 +1,12 @@
 export { chunkCount, chunkLength, DATA_HIGH_WATER, DATA_LOW_WATER } from "./common.ts";
+export {
+  type HandshakeInput,
+  type HandshakeResult,
+  type JoinMode,
+  runHandshake,
+  SealedSignaling,
+  type SignalLink,
+} from "./handshake.ts";
 export { type Offer, type ReceiverOptions, ReceiverSession } from "./receiver.ts";
 export { type SenderOptions, SenderSession } from "./sender.ts";
 export {

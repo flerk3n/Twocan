@@ -259,6 +259,26 @@ describe("failures", () => {
   });
 });
 
+describe("abort", () => {
+  it("ends both sides with the given reason", async () => {
+    const s = await setup([sendFile("a", random(10))]);
+    await s.receiver.start();
+    s.receiver.abort("E_RELAY_TOO_LARGE");
+    await Promise.all([s.senderDone, s.receiver.done()]);
+    expect(s.receiver.store.phase).toEqual({ kind: "failed", code: "E_RELAY_TOO_LARGE" });
+    expect(s.sender.store.phase).toEqual({ kind: "failed", code: "E_RELAY_TOO_LARGE" });
+  });
+
+  it("works from the sender side too", async () => {
+    const s = await setup([sendFile("a", random(10))]);
+    const offer = s.receiver.start();
+    s.sender.abort("E_RELAY_TOO_LARGE");
+    await expect(offer).rejects.toMatchObject({ code: "E_RELAY_TOO_LARGE" });
+    await s.senderDone;
+    expect(s.sender.store.phase).toEqual({ kind: "failed", code: "E_RELAY_TOO_LARGE" });
+  });
+});
+
 describe("flow control", () => {
   it("never has more than the credit window in flight when the disk is slow", async () => {
     const size = 64 * 1024 * 1024;

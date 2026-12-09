@@ -2,7 +2,7 @@
   "name": "@twocan/crypto",
   "description": "CPace, key schedule, AEAD framing, SAS, wordlist, filename sanitizer",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

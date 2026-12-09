@@ -1,7 +1,7 @@
 {
   "name": "twocan",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "engines": {
@@ -16,7 +16,9 @@
     "typecheck": "turbo run typecheck",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "check": "pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "deploy:signal": "pnpm --filter @twocan/signal-worker exec wrangler deploy --var \"ALLOWED_ORIGINS:${TWOCAN_WEB_ORIGIN:?set TWOCAN_WEB_ORIGIN}\"",
+    "deploy:web": "VITE_SIGNAL_URL=\"${TWOCAN_SIGNAL_URL:?set TWOCAN_SIGNAL_URL}\" pnpm --filter @twocan/web build && pnpm --filter @twocan/signal-worker exec wrangler pages deploy ../web/dist --project-name \"${TWOCAN_PAGES_PROJECT:-twocan}\" --branch main"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

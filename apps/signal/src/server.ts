@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
 import { MAX_SIGNAL_MESSAGE_BYTES, SIGNAL_PATH } from "@twocan/protocol";
 import {
+  cloudflareIceProvider,
   coturnIceProvider,
   type IceProvider,
   type Limits,
@@ -46,6 +47,13 @@ class TimerScheduler implements Scheduler {
 }
 
 function iceProvider(config: Config): IceProvider {
+  if (config.CLOUDFLARE_TURN_KEY_ID && config.CLOUDFLARE_TURN_API_TOKEN) {
+    return cloudflareIceProvider({
+      keyId: config.CLOUDFLARE_TURN_KEY_ID,
+      apiToken: config.CLOUDFLARE_TURN_API_TOKEN,
+      quotaKey: (r) => `room:${r.roomId}`,
+    });
+  }
   if (!config.TURN_SECRET) return stunOnlyProvider(config.STUN_URLS);
   return coturnIceProvider({
     secret: config.TURN_SECRET,

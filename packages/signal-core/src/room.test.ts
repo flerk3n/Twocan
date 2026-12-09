@@ -164,6 +164,7 @@ describe("reconnects and expiry", () => {
   it("holds a slot during the grace period and replays missed signals", async () => {
     const env = testHub();
     const { sender, receiver, roomId, receiverToken } = await joined(env);
+    await sender.send({ t: "confirmed" });
     receiver.disconnect();
     expect(sender.last()).toEqual({ t: "peer-left" });
     await sender.send({ t: "signal", payload: "MISSED" });
@@ -217,7 +218,8 @@ describe("reconnects and expiry", () => {
 
   it("refuses rejoin with a wrong token", async () => {
     const env = testHub();
-    const { receiver, roomId } = await joined(env);
+    const { sender, receiver, roomId } = await joined(env);
+    await sender.send({ t: "confirmed" });
     receiver.disconnect();
     const thief = env.connect(`?room=${roomId}`);
     await thief.send({ t: "rejoin", roomId, token: token(9) });
@@ -233,12 +235,11 @@ describe("reconnects and expiry", () => {
     expect(env.hub.roomCount).toBe(0);
   });
 
-  it("frees the receiver slot if an unconfirmed receiver does not come back", async () => {
+  it("frees an unconfirmed receiver's slot as soon as it disconnects", async () => {
     const env = testHub();
     const { sender, receiver, roomId } = await joined(env);
     receiver.disconnect();
-    env.scheduler.advance(60_001);
-    expect(sender.of("room-closed")).toEqual([]);
+    expect(sender.last()).toEqual({ t: "peer-left" });
     const next = env.connect(`?room=${roomId}`);
     await next.send({ t: "join", roomId, browserToken: token(3) });
     expect(next.last()?.t).toBe("joined");

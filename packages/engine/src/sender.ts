@@ -125,6 +125,11 @@ export class SenderSession {
     }
   }
 
+  /** Ends the session with `code` and tells the receiver, e.g. `E_RELAY_TOO_LARGE`. */
+  abort(code: ErrorCode): void {
+    this.fail(new TwocanError(code));
+  }
+
   /** Cancels the whole batch and tells the receiver. */
   cancel(): void {
     if (isFinished(this.store.phase)) return;

@@ -2,7 +2,7 @@
   "name": "@twocan/signal",
   "description": "Self-hostable signal server on Node",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",

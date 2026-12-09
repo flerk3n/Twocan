@@ -47,6 +47,16 @@ jobs:
           path: e2e/playwright-report
           retention-days: 7
 
+  secret-scan:
+    # GitHub's own secret scanning needs a public repo or a paid plan; this replaces it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan full history for secrets
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --no-banner --redact --verbose
+
   signal-image:
     runs-on: ubuntu-latest
     steps:

@@ -2,7 +2,7 @@
   "name": "@twocan/protocol",
   "description": "Wire formats, message schemas, error codes and protocol version",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

@@ -3,14 +3,14 @@
 Twocan's job is keeping files private, so security reports get priority.
 
 ## Reporting
-Please report vulnerabilities privately through GitHub's **Report a vulnerability** button (Security tab → Advisories). Do not open a public issue.
+Send reports privately to the security contact published at `/.well-known/security.txt` on the live site. Do not post vulnerabilities in public places.
+
+> The contact address is not set yet. It must be chosen and published before public launch.
 
 Include what you found, how to reproduce it, and the impact you expect. We aim to acknowledge within 3 days and to agree on a disclosure date with you.
 
 ## Scope
-In scope: the web client, the signal servers (`apps/signal`, `apps/signal-worker`), the protocol and crypto packages, and the self-hosting configuration.
-
-The design and threat model are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §5 and §11.
+In scope: the web client, the signal server (`apps/signal-worker`), and the relay configuration. 
 
 ## Supported versions
-Only the latest deployed version and the `main` branch.
+Only the latest deployed version.

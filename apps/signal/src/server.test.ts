@@ -106,6 +106,7 @@ describe("config", () => {
   it("rejects bad values with a clear message", () => {
     expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
     expect(() => loadConfig({ TURN_SECRET: "0123456789abcdef0123" })).toThrow(/TURN_URLS/);
+    expect(() => loadConfig({ CLOUDFLARE_TURN_KEY_ID: "abcdefgh12" })).toThrow(/both/);
   });
 
   it("parses lists and defaults", () => {

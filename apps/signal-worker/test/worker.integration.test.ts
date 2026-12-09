@@ -16,6 +16,12 @@ let base: URL;
 beforeAll(async () => {
   worker = await unstable_startWorker({
     config: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)),
+    // Real secrets in `.dev.vars` must not leak into the test, which has to behave the same on
+    // every machine and in CI: blank the TURN secrets so the room gets STUN only.
+    bindings: {
+      TURN_KEY_ID: { type: "plain_text", value: "" },
+      TURN_KEY_API_TOKEN: { type: "plain_text", value: "" },
+    },
     dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: "none" },
   });
   base = await worker.url;

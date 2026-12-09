@@ -2,7 +2,7 @@
   "name": "@twocan/engine",
   "description": "Transport-agnostic transfer engine",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
