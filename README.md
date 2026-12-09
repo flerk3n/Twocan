@@ -2,7 +2,7 @@
 
 Send files of any size straight from your browser to someone else's. End-to-end encrypted, never uploaded, no account, no install.
 
-Private, proprietary project. Staging: https://twocan-7fr.pages.dev.
+> **Status:** early development. Not launched and not security-audited yet. Staging: https://twocan-7fr.pages.dev
 
 ## How it works
 1. Drop files on the page. You get a link, a QR code and a short code.
@@ -24,7 +24,6 @@ pnpm --filter @twocan/e2e install-browsers   # once
 pnpm test:e2e
 ```
 
-Project docs (plan, architecture, decisions) are kept outside the repository.
 
 ## License
-Proprietary, all rights reserved. See [`LICENSE`](LICENSE).
+[MIT](LICENSE). The spoken-code word list is the EFF short wordlist #2 by the Electronic Frontier Foundation (CC BY 3.0 US); see `packages/crypto/src/wordlist.ts`.

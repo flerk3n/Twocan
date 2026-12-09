@@ -2,7 +2,7 @@
   "name": "@twocan/signal-core",
   "description": "Signal server logic shared by the Cloudflare and Node adapters",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
