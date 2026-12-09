@@ -78,7 +78,8 @@ test("a declined offer sends nothing and tells the sender", async ({ browser }) 
   await expect(people.sender.getByTestId("error")).toHaveAttribute("data-code", "E_DECLINED", {
     timeout: 15_000,
   });
-  expect(await received(people.receiver)).toEqual({});
+  // Cleanup finishes just after the error shows; nothing may remain once it has.
+  await expect.poll(() => received(people.receiver), { timeout: 10_000 }).toEqual({});
   await people.close();
 });
 
@@ -136,7 +137,8 @@ test("the sender can cancel mid-transfer and nothing partial is kept", async ({ 
       timeout: 15_000,
     },
   );
-  expect(await received(people.receiver)).toEqual({});
+  // Cleanup finishes just after the error shows; nothing may remain once it has.
+  await expect.poll(() => received(people.receiver), { timeout: 10_000 }).toEqual({});
   await people.close();
 });
 
@@ -154,7 +156,8 @@ test("the receiver can cancel mid-transfer", async ({ browser }) => {
       timeout: 15_000,
     },
   );
-  expect(await received(people.receiver)).toEqual({});
+  // Cleanup finishes just after the error shows; nothing may remain once it has.
+  await expect.poll(() => received(people.receiver), { timeout: 10_000 }).toEqual({});
   await people.close();
 });
 
@@ -168,7 +171,8 @@ test("the sender closing the tab mid-transfer is reported to the receiver", asyn
   await expect(people.receiver.getByTestId("error")).toHaveAttribute("data-code", "E_PEER_LEFT", {
     timeout: 30_000,
   });
-  expect(await received(people.receiver)).toEqual({});
+  // Cleanup finishes just after the error shows; nothing may remain once it has.
+  await expect.poll(() => received(people.receiver), { timeout: 10_000 }).toEqual({});
   await people.close();
 });
 
