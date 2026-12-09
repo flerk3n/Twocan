@@ -6,7 +6,7 @@ import type { Capability } from "@/lib/capabilities";
 const BROWSERS = [
   { name: "Chrome", href: "https://www.google.com/chrome/" },
   { name: "Edge", href: "https://www.microsoft.com/edge" },
-  { name: "Brave", href: "https://brave.com/download/" },
+  { name: "Firefox", href: "https://www.mozilla.org/firefox/new/" },
 ] as const;
 
 export function UnsupportedBrowser({ missing }: { missing: readonly Capability[] }) {

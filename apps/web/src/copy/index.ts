@@ -31,6 +31,8 @@ export const copy = {
     title: "Share this link",
     preparing: "Preparing a secure link…",
     waitingAccept: "Connected. Waiting for the receiver to accept…",
+    receiverStaged:
+      "The receiver's browser keeps the files while they arrive, then saves them as downloads.",
     shareSheet: "Share",
     shareText: "Here are the files. Open the link to download them straight from me.",
     waiting: "Waiting for the receiver to open the link",
@@ -87,7 +89,15 @@ export const copy = {
     decline: "Decline",
     savePrompt: "Your browser will ask where to save.",
     more: (n: string) => `and ${n} more`,
-    phoneLater: "Receiving on phones is coming soon. Please open this link on a computer.",
+    acceptStaged: "Accept and receive",
+    staged:
+      "Your browser keeps the files while they arrive. You save them when the transfer finishes.",
+    room: (size: string) => `This browser can store about ${size} for Twocan.`,
+    tooBig:
+      "These files may not fit in this browser's storage. Accepting asks for more space; if that is not enough, free up disk space or use Chrome or Edge on a computer.",
+    braveTip:
+      'Using Brave? Turn on "File System Access API" at brave://flags and restart, to save straight to disk with no size limit.',
+    preparing: "Preparing your browser's storage…",
   },
   progress: {
     sending: "Sending",
@@ -108,6 +118,12 @@ export const copy = {
     again: "Send more files",
     receiveAgain: "Receive more",
     declined: "The receiver declined. No files were sent.",
+    ready: "Files are ready",
+    saveHint: "Saving copies the files from your browser's storage to your Downloads folder.",
+    save: "Save",
+    saveOne: (name: string) => `Save ${name}`,
+    saveAll: "Save all",
+    saved: "Saved",
   },
   actions: {
     home: "Back to start",
@@ -128,11 +144,12 @@ export const copy = {
     },
   ],
   unsupported: {
-    title: "Twocan needs a Chromium browser",
-    body: "Twocan saves files straight to your disk using features only Chromium browsers have. On iPhone and iPad every browser uses Safari's engine, so please use a computer.",
-    browsers: "Get a supported browser",
+    title: "This browser is too old for Twocan",
+    body: "Twocan needs a browser that can connect directly to another browser and keep files while they arrive. Update your browser, or use a recent Chrome, Edge, Firefox or Safari.",
+    browsers: "Get a current browser",
     details: "Missing features",
   },
+
   footer: {
     tagline: "Open source, MIT licensed.",
   },

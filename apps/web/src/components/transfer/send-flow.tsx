@@ -319,6 +319,11 @@ function ActiveSend({
       {phase.kind === "offered" || phase.kind === "connecting" ? (
         <>
           <SasCode sas={state.sas} />
+          {state.session.peerSink === "opfs" && (
+            <p className="text-muted-foreground text-sm" data-testid="receiver-staged">
+              {copy.share.receiverStaged}
+            </p>
+          )}
           <Status>{copy.share.waitingAccept}</Status>
         </>
       ) : (

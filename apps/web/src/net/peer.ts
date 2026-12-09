@@ -215,6 +215,13 @@ export async function connectionType(pc: RTCPeerConnection): Promise<ConnectionT
   stats.forEach((s) => {
     if (s.type === "transport" && s.selectedCandidatePairId) pairId = s.selectedCandidatePairId;
   });
+  // Firefox and Safari have no transport stats; they flag the chosen pair on the pair itself.
+  if (!pairId) {
+    stats.forEach((s) => {
+      if (s.type === "candidate-pair" && (s.selected || (s.nominated && s.state === "succeeded")))
+        pairId ??= s.id;
+    });
+  }
   const pair = pairId ? stats.get(pairId) : undefined;
   if (!pair) return "none";
   const local = stats.get(pair.localCandidateId);

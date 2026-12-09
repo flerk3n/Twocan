@@ -7,12 +7,13 @@ const desktopChrome: CapabilityEnv = {
   isSecureContext: true,
   RTCPeerConnection: fn,
   Worker: fn,
-  WebAssembly: {},
   showSaveFilePicker: fn,
   showDirectoryPicker: fn,
   crypto: { subtle: {} },
-  navigator: { userAgentData: {}, storage: { getDirectory: fn } },
+  navigator: { storage: { getDirectory: fn } },
 };
+
+const { showSaveFilePicker: _s, showDirectoryPicker: _d, ...noPickers } = desktopChrome;
 
 describe("detectCapabilities", () => {
   it("gives desktop Chromium the full tier", () => {
@@ -21,17 +22,26 @@ describe("detectCapabilities", () => {
     expect(caps.missing).toEqual([]);
   });
 
-  it("gives Android Chrome (no pickers, has OPFS) the reduced tier", () => {
-    const { showSaveFilePicker: _s, showDirectoryPicker: _d, ...android } = desktopChrome;
-    const caps = detectCapabilities(android);
+  it("gives Firefox, Safari, Android and iPhone the reduced (staged) tier", () => {
+    const caps = detectCapabilities(noPickers);
     expect(caps.tier).toBe("reduced");
     expect(caps.missing).toEqual(["saveFilePicker", "directoryPicker"]);
+    expect(caps.isBrave).toBe(false);
   });
 
-  it("rejects Firefox and Safari: OPFS and WebRTC but no Chromium engine", () => {
-    const { showSaveFilePicker: _s, showDirectoryPicker: _d, ...rest } = desktopChrome;
-    const firefox = { ...rest, navigator: { storage: { getDirectory: fn } } };
-    expect(detectCapabilities(firefox).tier).toBe("unsupported");
+  it("recognizes default Brave, which hides the save pickers", () => {
+    const caps = detectCapabilities({
+      ...noPickers,
+      navigator: { brave: {}, storage: { getDirectory: fn } },
+    });
+    expect(caps.tier).toBe("reduced");
+    expect(caps.isBrave).toBe(true);
+  });
+
+  it("rejects browsers without browser storage", () => {
+    const caps = detectCapabilities({ ...noPickers, navigator: {} });
+    expect(caps.tier).toBe("unsupported");
+    expect(caps.missing).toEqual(["opfs"]);
   });
 
   it("rejects insecure contexts", () => {
@@ -42,6 +52,8 @@ describe("detectCapabilities", () => {
 
   it("rejects browsers without WebRTC", () => {
     const { RTCPeerConnection: _r, ...noRtc } = desktopChrome;
-    expect(detectCapabilities(noRtc).tier).toBe("unsupported");
+    const caps = detectCapabilities(noRtc);
+    expect(caps.tier).toBe("unsupported");
+    expect(caps.missing).toEqual(["webrtc"]);
   });
 });

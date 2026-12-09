@@ -6,7 +6,7 @@ export type ErrorCopy = { title: string; body: string };
 export const errorCopy: Record<ErrorCode, ErrorCopy> = {
   E_UNSUPPORTED_BROWSER: {
     title: "This browser can't run Twocan",
-    body: "Twocan needs a Chromium browser such as Chrome, Edge, Brave, Opera or Arc.",
+    body: "Update your browser, or use a recent Chrome, Edge, Firefox or Safari. Private windows can block the storage Twocan needs, so try a normal window too.",
   },
   E_SIGNAL_UNREACHABLE: {
     title: "Can't reach Twocan",
@@ -98,7 +98,7 @@ export const errorCopy: Record<ErrorCode, ErrorCopy> = {
   },
   E_QUOTA_TOO_SMALL: {
     title: "Not enough space in this browser",
-    body: "This phone's browser storage is too small for these files. Use a computer for large transfers.",
+    body: "This browser can't store files this large. Free up disk space, or open the link in Chrome or Edge on a computer, which save straight to disk.",
   },
   E_INTERNAL: {
     title: "Something went wrong",

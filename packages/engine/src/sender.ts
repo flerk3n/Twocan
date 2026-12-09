@@ -62,6 +62,8 @@ export class SenderSession {
   private selected: number[] = [];
   private selectedSet = new Set<number>();
   private started = false;
+  /** How the receiver saves files, from its `hello`. */
+  peerSink: "file" | "directory" | "opfs" | "memory" | undefined;
 
   constructor(private readonly options: SenderOptions) {
     this.store = new TransferStore(options.clock ?? systemClock);
@@ -141,6 +143,7 @@ export class SenderSession {
   private onControl(msg: ControlMessage): void {
     switch (msg.t) {
       case "hello":
+        this.peerSink = msg.caps.sink;
         this.helloReceived.resolve(msg.versions);
         return;
       case "accept":

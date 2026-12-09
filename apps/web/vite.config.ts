@@ -32,7 +32,12 @@ export default defineConfig(({ mode }) => {
     },
     server: { port: 5173, strictPort: true },
     preview: { port: 4173, strictPort: true, headers },
-    build: { target: "chrome120", sourcemap: true },
+    // Every modern browser receives now; Safari 16.4 is the oldest with OPFS sync access handles.
+    build: {
+      target: ["es2022", "chrome111", "edge111", "firefox115", "safari16.4"],
+      sourcemap: true,
+    },
+    worker: { format: "es" },
     test: { environment: "node", include: ["src/**/*.test.ts"] },
   };
 });

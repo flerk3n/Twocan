@@ -1,7 +1,7 @@
 import type { TransferStore } from "@twocan/engine";
 import type { ErrorCode, RelayStatus } from "@twocan/protocol";
 import { AlertTriangle, CheckCircle2, ChevronDown, Radio } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { copy, errorCopy } from "@/copy";
 import { useTransferSnapshot } from "@/hooks/use-observable";
@@ -102,11 +102,15 @@ export function DonePanel({
   rows,
   side,
   onAgain,
+  title,
+  children,
 }: {
   store: TransferStore;
   rows: readonly FileRow[];
   side: "sender" | "receiver";
   onAgain: () => void;
+  title?: string;
+  children?: ReactNode;
 }) {
   const s = useTransferSnapshot(store);
   const [open, setOpen] = useState(false);
@@ -128,7 +132,7 @@ export function DonePanel({
       </div>
       <div>
         <h2 className="font-semibold text-xl tracking-tight">
-          {side === "sender" ? copy.done.sent : copy.done.received}
+          {title ?? (side === "sender" ? copy.done.sent : copy.done.received)}
         </h2>
         <p className="mt-1 text-muted-foreground text-sm">
           {copy.done.summary(plural(s.filesDone, "file", "files"), formatBytes(s.doneBytes))}
@@ -160,6 +164,7 @@ export function DonePanel({
           })}
         </ul>
       )}
+      {children}
       <div className="text-left">
         <button
           type="button"

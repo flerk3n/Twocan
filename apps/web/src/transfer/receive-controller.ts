@@ -11,6 +11,7 @@ import { browserCapabilities } from "../lib/capabilities.ts";
 import { Peer } from "../net/peer.ts";
 import { SignalClient } from "../net/signal-client.ts";
 import { diskSinks, pickSaveTarget } from "../storage/files.ts";
+import { ensureSpace, StagingArea, storageRoom } from "../storage/staging.ts";
 import { browserToken } from "./browser-token.ts";
 import { Observable } from "./observable.ts";
 import { buildReport } from "./report.ts";
@@ -20,12 +21,23 @@ export type ReceiveTarget =
   | { kind: "link"; roomId: string; secret: Uint8Array }
   | { kind: "code"; nameplate: number; words: readonly string[] };
 
+/**
+ * `disk`: the save dialog writes straight to disk. `staged`: files are kept in browser storage
+ * while they arrive and saved as downloads at the end (browsers without the save dialog).
+ */
+export type SaveMode = "disk" | "staged";
+
 type Connected = {
   sas: SasEmoji[];
   connection: ConnectionType;
   relay: RelayStatus;
   session: ReceiverSession;
   offer: Offer;
+  mode: SaveMode;
+  /** Staged mode: bytes this browser can still store, if it says. */
+  room: number | null;
+  /** Staged mode, once accepted: where the files are. */
+  staging: StagingArea | null;
 };
 
 export type ReceiveState =
@@ -50,6 +62,7 @@ export class ReceiveController {
   private failure?: (e: TwocanError) => void;
   private refreshTimer?: ReturnType<typeof setInterval>;
   private started = 0;
+  private staging?: StagingArea;
   private stopped = false;
   private running = false;
 
@@ -65,10 +78,30 @@ export class ReceiveController {
     }
   }
 
-  /** Opens the save dialog, then starts the transfer. */
+  /** Opens the save dialog (or prepares browser storage), then starts the transfer. */
   async accept(): Promise<void> {
     const s = this.state.get();
     if (s.kind !== "offer" || s.blocked) return;
+    if (s.mode === "staged") {
+      this.state.set({ ...s, kind: "choosing" });
+      if (!(await ensureSpace(s.offer.totalBytes))) {
+        s.session.abort("E_QUOTA_TOO_SMALL");
+        return;
+      }
+      let staging: StagingArea;
+      try {
+        staging = await StagingArea.open();
+      } catch {
+        // No usable browser storage (some private windows): this browser can't receive here.
+        s.session.abort("E_UNSUPPORTED_BROWSER");
+        return;
+      }
+      this.staging = staging;
+      this.started = performance.now();
+      this.state.set({ ...s, kind: "active", staging });
+      await s.session.accept(staging.sinks());
+      return;
+    }
     this.state.set({ ...s, kind: "choosing" });
     let target: Awaited<ReturnType<typeof pickSaveTarget>>;
     try {
@@ -94,6 +127,13 @@ export class ReceiveController {
     if ("session" in s && !isFinished(s.session.store.phase)) s.session.cancel();
     else if (!("session" in s)) this.state.set({ kind: "error", code: "E_CANCELLED" });
     this.stop();
+  }
+
+  /** Leaving the page: lets a later visit delete staged files (downloads may still be reading them). */
+  dispose(): void {
+    this.cancel();
+    this.staging?.release();
+    this.staging = undefined;
   }
 
   private async run(): Promise<void> {
@@ -145,10 +185,11 @@ export class ReceiveController {
     this.peer = peer;
     const { transport, connection } = await Promise.race([peer.ready, stopped]);
     const tier = browserCapabilities().tier;
+    const mode: SaveMode = tier === "full" ? "disk" : "staged";
     const session = new ReceiverSession({
       transport,
       secrets: result.secrets,
-      sinkKind: tier === "full" ? "directory" : "memory",
+      sinkKind: mode === "disk" ? "directory" : "opfs",
     });
     const offer = await Promise.race([session.start(), stopped]);
     const relay = joined.relay;
@@ -158,13 +199,23 @@ export class ReceiveController {
         ? relay.available
           ? "E_RELAY_TOO_LARGE"
           : "E_RELAY_QUOTA"
-        : tier !== "full"
-          ? "E_UNSUPPORTED_BROWSER"
-          : null;
-    this.state.set({ kind: "offer", blocked, sas, connection, relay, session, offer });
+        : null;
+    const room = mode === "staged" ? await storageRoom() : null;
+    this.state.set({
+      kind: "offer",
+      blocked,
+      sas,
+      connection,
+      relay,
+      session,
+      offer,
+      mode,
+      room,
+      staging: null,
+    });
     if (relayed)
       this.refreshTimer = setInterval(() => client.send({ t: "refresh-ice" }), ICE_REFRESH_MS);
-    if (blocked && blocked !== "E_UNSUPPORTED_BROWSER") session.abort(blocked);
+    if (blocked) session.abort(blocked);
 
     await session.done();
     client.send({

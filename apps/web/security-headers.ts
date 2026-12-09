@@ -24,7 +24,8 @@ export function securityHeaders(signalUrl: string | undefined): Record<string, s
     "base-uri 'none'",
     "form-action 'none'",
     "require-trusted-types-for 'script'",
-    "trusted-types 'none'",
+    // One named policy, used only to turn same-origin URLs into worker script URLs.
+    "trusted-types twocan",
   ].join("; ");
 
   return {
