@@ -12,7 +12,14 @@ import {
 } from "@playwright/test";
 import { firefoxLaunchOptions } from "./firefox-launch.ts";
 import { expect, test } from "./fixtures.ts";
-import { download, OPFS_PICKERS, sha256, share, testFile } from "./transfer-helpers.ts";
+import {
+  checkDetails,
+  download,
+  OPFS_PICKERS,
+  sha256,
+  share,
+  testFile,
+} from "./transfer-helpers.ts";
 
 /**
  * Real engines on both ends: Chromium, Firefox and WebKit (Safari's engine). Each pair sends a
@@ -93,6 +100,8 @@ for (const [from, to] of PAIRS) {
       await receiver.page.getByRole("button", { name: /^Accept/ }).click();
       await expect(receiver.page.getByTestId("done")).toBeVisible({ timeout: 60_000 });
       await expect(sender.page.getByTestId("done")).toBeVisible({ timeout: 30_000 });
+      await checkDetails(sender.page, "sender");
+      await checkDetails(receiver.page, "receiver");
 
       if (to === "chromium") {
         // Chromium saved straight to disk (the OPFS-backed picker stand-in).

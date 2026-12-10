@@ -11,6 +11,7 @@ import { type PickedFile, toSendFiles } from "@/storage/files";
 import { Observable } from "@/transfer/observable";
 import { SendController, type SendState, type Share } from "@/transfer/send-controller";
 import { ConnectionBadge, SasCode, Status } from "./bits";
+import { DetailsPanel } from "./details";
 import { FileList, type FileRow } from "./file-list";
 import { AddMoreButton, DropOverlay, DropZone, useFileDrop } from "./file-picker";
 import { DonePanel, ErrorPanel, ProgressPanel, RelayNotice } from "./panels";
@@ -120,7 +121,12 @@ function Body({
     case "error":
       return <ErrorPanel code={state.code} onRetry={onReset} />;
     case "active":
-      return <ActiveSend state={state} rows={rows} onReset={onReset} onCancel={onCancel} />;
+      return (
+        <div className="space-y-5">
+          <ActiveSend state={state} rows={rows} onReset={onReset} onCancel={onCancel} />
+          <DetailsPanel diagnostics={state.diagnostics} />
+        </div>
+      );
     case "creating":
     case "waiting":
     case "verifying":

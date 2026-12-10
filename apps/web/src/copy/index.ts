@@ -63,6 +63,73 @@ export const copy = {
     relayHint:
       "Your networks block a direct connection, so an encrypted relay passes the data along.",
   },
+  details: {
+    toggle: "Connection details",
+    collecting: "Collecting numbers…",
+    copy: "Copy details",
+    copied: "Copied",
+    copyHint: "Has no file names, codes or IP addresses.",
+    sections: { route: "Route", network: "Network", sending: "Sending", receiving: "Receiving" },
+    route: "Connection",
+    routeNow: "Path in use now",
+    connectionValue: {
+      direct: "Direct",
+      "relay-udp": "Relayed over UDP",
+      "relay-tcp": "Relayed over TCP",
+      "relay-tls": "Relayed over TLS",
+      none: "Not connected",
+    },
+    thisDevice: "This device",
+    otherDevice: "Other device",
+    nat: "Your network's NAT",
+    natValue: {
+      "same-port": "Keeps one port (easy)",
+      "changes-port": "Changes port per destination (hard)",
+      unknown: "Unknown",
+    },
+    ipv6: "IPv6 on this device",
+    ipv6Value: (seen: boolean) => (seen ? "Yes" : "Not seen"),
+    connectTime: "Time to connect",
+    rtt: "Round trip",
+    rttRange: (min: string, max: string) => `${min} to ${max} so far`,
+    checks: "Connectivity checks answered",
+    checksValue: (answered: number, sent: number) => `${answered} of ${sent}`,
+    overhead: "Extra bytes on the wire",
+    overheadHint:
+      "Headers plus resent packets. Around 5–8% is normal; much more means lost packets.",
+    average: "Average speed",
+    waitingOn: "Waiting on",
+    waitingValue: {
+      idle: "Nothing",
+      network: "The network",
+      receiver: "The receiver",
+      reading: "Reading the file",
+      encrypting: "Encrypting",
+    },
+    timeSplit: "Time spent waiting",
+    inFlight: "Sent, not yet saved",
+    inFlightValue: (sent: string, max: string) => `${sent} of ${max} allowed`,
+    browserQueue: "Queued in this browser",
+    queued: "Chunks waiting to be saved",
+    writeTime: "Saving one 64 KB chunk",
+    decryptTime: "Decrypting one 64 KB chunk",
+    savingTo: "Saving to",
+    savingValue: (sink: string | null) =>
+      sink === "disk" || sink === "file" || sink === "directory"
+        ? "Disk, through the save dialog"
+        : sink === "browser-storage" || sink === "opfs"
+          ? "Browser storage, then a download"
+          : "Unknown",
+    endKind: {
+      host: "Local network address",
+      srflx: "Public address found by STUN",
+      prflx: "Address learned from the other side",
+      relay: "Relay server",
+      unknown: "Unknown",
+    },
+    speedChart: "Speed, each sample",
+    rttChart: "Round trip, each sample",
+  },
   relay: {
     title: "This transfer goes through a relay",
     body: "Your network (or theirs) blocks direct connections, often because of a VPN, a corporate firewall or a mobile carrier. A relay server passes the encrypted data between you. It cannot read your files.",

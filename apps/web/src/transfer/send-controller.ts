@@ -19,6 +19,7 @@ import { browserCapabilities } from "../lib/capabilities.ts";
 import { Peer } from "../net/peer.ts";
 import { SignalClient } from "../net/signal-client.ts";
 import { browserToken } from "./browser-token.ts";
+import { Diagnostics } from "./diagnostics.ts";
 import { Observable } from "./observable.ts";
 import { buildReport } from "./report.ts";
 import { SignalLinkAdapter } from "./signal-link.ts";
@@ -42,6 +43,7 @@ export type SendState =
       sas: SasEmoji[];
       connection: ConnectionType;
       session: SenderSession;
+      diagnostics: Diagnostics;
     }
   | { kind: "error"; code: ErrorCode };
 
@@ -72,6 +74,7 @@ export class SendController {
   private wakeJoin?: () => void;
   private failure?: (e: TwocanError) => void;
   private refreshTimer?: ReturnType<typeof setInterval>;
+  private diagnostics?: Diagnostics;
   private stopped = false;
   private intruders = 0;
 
@@ -174,7 +177,17 @@ export class SendController {
 
     const files = this.files();
     const session = new SenderSession({ transport, secrets: result.secrets, files });
-    this.state.set({ kind: "active", share, sas, connection, session });
+    const diagnostics = new Diagnostics();
+    this.diagnostics = diagnostics;
+    diagnostics.start({
+      role: "sender",
+      connection,
+      peer,
+      store: session.store,
+      sink: () => session.peerSink ?? null,
+      sender: () => session.flow(),
+    });
+    this.state.set({ kind: "active", share, sas, connection, session, diagnostics });
     const started = performance.now();
     const done = session.run();
     const total = files.reduce((n, f) => n + f.size, 0);
@@ -184,7 +197,7 @@ export class SendController {
       this.refreshTimer = setInterval(() => client.send({ t: "refresh-ice" }), ICE_REFRESH_MS);
     }
     await done;
-
+    diagnostics.stop();
     const tier = browserCapabilities().tier;
     client.send({
       t: "report",
@@ -272,6 +285,7 @@ export class SendController {
   private stop(): void {
     this.stopped = true;
     if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.diagnostics?.stop();
     this.link?.dispose();
     const s = this.state.get();
     // Give a final cancel or error message a moment to leave before closing the channels.

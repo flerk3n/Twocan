@@ -150,6 +150,22 @@ export async function receivedSizes(page: Page): Promise<Record<string, number>>
   });
 }
 
+/** Opens the connection details readout and checks it has real numbers. */
+export async function checkDetails(page: Page, role: "sender" | "receiver") {
+  await page.getByTestId("details-toggle").click();
+  await expect(page.getByTestId("details-connection")).toHaveText("Direct");
+  await expect(page.getByTestId("details-nat")).not.toBeEmpty();
+  await expect(
+    page.getByTestId(role === "sender" ? "details-waiting" : "details-queued"),
+  ).toBeVisible();
+  // The report never carries the file name or an IP address.
+  const report = await page.evaluate(() => {
+    // Read the same text the copy button writes, without needing clipboard permission.
+    return document.querySelector('[data-testid="details-body"]')?.textContent ?? "";
+  });
+  expect(report).not.toMatch(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/);
+}
+
 /** Clicks a save button and returns the downloaded file's name, size and SHA-256. */
 export async function download(page: Page, click: () => Promise<void>) {
   const [dl] = await Promise.all([page.waitForEvent("download"), click()]);

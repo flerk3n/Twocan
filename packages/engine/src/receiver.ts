@@ -45,6 +45,17 @@ export type ReceiverOptions = {
   sinkKind?: "file" | "directory" | "opfs" | "memory";
 };
 
+export type ReceiverFlow = {
+  /** Data frames that arrived but are not processed yet. Growing means this side is the bottleneck. */
+  queued: number;
+  /** File bytes decrypted and written. */
+  writtenBytes: number;
+  chunks: number;
+  /** Total milliseconds spent decrypting and writing chunks. */
+  decryptMs: number;
+  writeMs: number;
+};
+
 export type Offer = {
   totalFiles: number;
   totalBytes: number;
@@ -98,8 +109,12 @@ export class ReceiverSession {
   private queue: Promise<void> = Promise.resolve();
   private started = false;
 
+  private readonly clock: Clock;
+  private readonly stats = { queued: 0, writtenBytes: 0, chunks: 0, decryptMs: 0, writeMs: 0 };
+
   constructor(private readonly options: ReceiverOptions) {
-    this.store = new TransferStore(options.clock ?? systemClock);
+    this.clock = options.clock ?? systemClock;
+    this.store = new TransferStore(this.clock);
     const cipher = new MessageCipher(options.secrets.ctrl.r2s, options.secrets.ctrl.s2r, "ctrl");
     this.control = new ControlChannel(cipher, (m) => options.transport.sendControl(m));
     this.opener = new DataOpener(options.secrets.data.s2r);
@@ -116,7 +131,14 @@ export class ReceiverSession {
           .catch((e) => this.fail(toTwocanError(e)));
       },
       onData: (frame) => {
-        this.enqueue(() => this.onFrame(frame));
+        this.stats.queued++;
+        this.enqueue(async () => {
+          try {
+            await this.onFrame(frame);
+          } finally {
+            this.stats.queued--;
+          }
+        });
       },
       onDataDrain: () => {},
       onClose: () => this.fail(new TwocanError("E_PEER_LEFT")),
@@ -300,8 +322,10 @@ export class ReceiverSession {
 
     if (f.nextChunk >= chunkCount(f.size)) throw new TwocanError("E_INTEGRITY", "too many chunks");
     let data: Uint8Array;
+    const opened = this.clock.now();
     try {
       data = await this.opener.open(frame, { fileIdx, attempt: 0, chunk: f.nextChunk });
+      this.stats.decryptMs += this.clock.now() - opened;
     } catch (cause) {
       throw new TwocanError("E_INTEGRITY", "data frame failed authentication", { cause });
     }
@@ -309,8 +333,12 @@ export class ReceiverSession {
       throw new TwocanError("E_INTEGRITY", "bad chunk length");
     f.nextChunk++;
     f.hasher.update(data);
+    const writing = this.clock.now();
     try {
       if (data.length > 0) await f.sink.write(data);
+      this.stats.writeMs += this.clock.now() - writing;
+      this.stats.chunks++;
+      this.stats.writtenBytes += data.length;
     } catch (error) {
       this.giveCredit(data.length);
       await this.failFile(fileIdx, writeErrorCode(error));
@@ -406,6 +434,11 @@ export class ReceiverSession {
     this.flushCredit();
     await this.control.send({ t: "file-result", idx, ok: false, code });
     this.maybeComplete();
+  }
+
+  /** Processing numbers for the diagnostics readout. Cheap; safe to poll. */
+  flow(): ReceiverFlow {
+    return { ...this.stats };
   }
 
   private giveCredit(bytes: number): void {

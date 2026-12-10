@@ -6,6 +6,15 @@ import {
 } from "@twocan/engine";
 import { type ConnectionType, type IceServer, TwocanError } from "@twocan/protocol";
 import { z } from "zod";
+import {
+  addressFamily,
+  connectionOf,
+  type NatMapping,
+  natMapping,
+  type PathStats,
+  readPath,
+  udpServerCount,
+} from "./path-stats.ts";
 
 /**
  * WebRTC between the two browsers. Two channels with fixed ids
@@ -37,6 +46,19 @@ const CONNECT_TIMEOUT_MS = 30_000;
 
 export type PeerReady = { transport: PeerTransport; connection: ConnectionType };
 
+/** What this browser learned about its own network while connecting. No addresses. */
+export type LocalNetwork = {
+  nat: NatMapping;
+  /** STUN/TURN servers that could report a public UDP port. */
+  udpServers: number;
+  /** Public candidates gathered. */
+  publicCandidates: number;
+  /** A public IPv6 candidate was gathered. Browsers may hide local addresses, so false is weak. */
+  ipv6: boolean;
+  /** Milliseconds from starting WebRTC to both channels open, once connected. */
+  connectMs: number | null;
+};
+
 export class Peer {
   readonly ready: Promise<PeerReady>;
   private readonly pc: RTCPeerConnection;
@@ -45,7 +67,13 @@ export class Peer {
   private remoteSet = false;
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private closed = false;
-
+  private readonly startedAt = performance.now();
+  private connectMs: number | null = null;
+  /** Public ports per public address, from gathered candidates. Kept in memory only. */
+  private readonly publicPorts = new Map<string, number[]>();
+  private publicCandidates = 0;
+  private ipv6 = false;
+  private readonly udpServers: number;
   constructor(
     private readonly role: "sender" | "receiver",
     ice: IceServer[],
@@ -56,6 +84,7 @@ export class Peer {
       iceServers: ice as RTCIceServer[],
       iceTransportPolicy: options.relayOnly ? "relay" : "all",
     });
+    this.udpServers = udpServerCount(ice.flatMap((s) => s.urls));
     this.ctrl = this.pc.createDataChannel("ctrl", { negotiated: true, id: 0, ordered: true });
     this.data = this.pc.createDataChannel("data", { negotiated: true, id: 1, ordered: true });
     for (const ch of [this.ctrl, this.data]) ch.binaryType = "arraybuffer";
@@ -63,6 +92,7 @@ export class Peer {
 
     this.pc.addEventListener("icecandidate", (e) => {
       const c = e.candidate;
+      if (c) this.noteCandidate(c);
       void this.send({
         t: "ice",
         candidate: c
@@ -88,6 +118,37 @@ export class Peer {
     this.pc.setConfiguration({ ...config, iceServers: ice as RTCIceServer[] });
   }
 
+  /** The current path, for the diagnostics readout. Null once closed. */
+  async pathStats(): Promise<PathStats | null> {
+    if (this.closed) return null;
+    try {
+      return readPath(await this.pc.getStats());
+    } catch {
+      return null;
+    }
+  }
+
+  localNetwork(): LocalNetwork {
+    return {
+      nat: natMapping(this.publicPorts, this.udpServers),
+      udpServers: this.udpServers,
+      publicCandidates: this.publicCandidates,
+      ipv6: this.ipv6,
+      connectMs: this.connectMs,
+    };
+  }
+
+  private noteCandidate(c: RTCIceCandidate): void {
+    const family = addressFamily(c.address);
+    if (family === "IPv6" && c.type !== "host") this.ipv6 = true;
+    if (c.type !== "srflx" || !c.address || c.port === null) return;
+    if (family === "IPv6") this.ipv6 = true;
+    this.publicCandidates++;
+    const ports = this.publicPorts.get(c.address) ?? [];
+    ports.push(c.port);
+    this.publicPorts.set(c.address, ports);
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -108,6 +169,7 @@ export class Peer {
       () => new TwocanError("E_ICE_FAILED", "no connection between the browsers"),
       this.failedPromise(),
     );
+    this.connectMs = Math.round(performance.now() - this.startedAt);
     return { transport: this.transport(), connection: await connectionType(this.pc) };
   }
 
@@ -210,25 +272,5 @@ function withTimeout<T>(
 
 /** Direct or relayed, from the selected candidate pair. */
 export async function connectionType(pc: RTCPeerConnection): Promise<ConnectionType> {
-  const stats = await pc.getStats();
-  let pairId: string | undefined;
-  stats.forEach((s) => {
-    if (s.type === "transport" && s.selectedCandidatePairId) pairId = s.selectedCandidatePairId;
-  });
-  // Firefox and Safari have no transport stats; they flag the chosen pair on the pair itself.
-  if (!pairId) {
-    stats.forEach((s) => {
-      if (s.type === "candidate-pair" && (s.selected || (s.nominated && s.state === "succeeded")))
-        pairId ??= s.id;
-    });
-  }
-  const pair = pairId ? stats.get(pairId) : undefined;
-  if (!pair) return "none";
-  const local = stats.get(pair.localCandidateId);
-  const remote = stats.get(pair.remoteCandidateId);
-  if (local?.candidateType !== "relay" && remote?.candidateType !== "relay") return "direct";
-  const proto = (local?.candidateType === "relay" ? local.relayProtocol : remote?.relayProtocol) as
-    | string
-    | undefined;
-  return proto === "tls" ? "relay-tls" : proto === "tcp" ? "relay-tcp" : "relay-udp";
+  return connectionOf(readPath(await pc.getStats()));
 }

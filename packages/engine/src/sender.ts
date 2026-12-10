@@ -31,6 +31,23 @@ import { deferred, Signal } from "./deferred.ts";
 import { isFinished, TransferStore } from "./store.ts";
 import { type Clock, type PeerTransport, type SendFile, systemClock } from "./types.ts";
 
+/** What the sender is doing between chunks. Shown in the diagnostics readout. */
+export type SenderWait = "idle" | "network" | "receiver" | "reading" | "encrypting";
+
+export type SenderFlow = {
+  /** File bytes handed to the data channel so far. */
+  sentBytes: number;
+  /** Sent but not yet written by the receiver (flow-control credit outstanding). */
+  inFlight: number;
+  /** Most bytes allowed in flight. */
+  window: number;
+  /** Bytes queued inside the browser, not yet on the network. */
+  buffered: number;
+  waitingOn: SenderWait;
+  /** Milliseconds spent in each state since the first chunk. */
+  timeIn: Record<SenderWait, number>;
+};
+
 export type SenderOptions = {
   transport: PeerTransport;
   secrets: SessionSecrets;
@@ -65,8 +82,20 @@ export class SenderSession {
   /** How the receiver saves files, from its `hello`. */
   peerSink: "file" | "directory" | "opfs" | "memory" | undefined;
 
+  private readonly clock: Clock;
+  private wait: SenderWait = "idle";
+  private waitSince = 0;
+  private readonly timeIn: Record<SenderWait, number> = {
+    idle: 0,
+    network: 0,
+    receiver: 0,
+    reading: 0,
+    encrypting: 0,
+  };
+
   constructor(private readonly options: SenderOptions) {
-    this.store = new TransferStore(options.clock ?? systemClock);
+    this.clock = options.clock ?? systemClock;
+    this.store = new TransferStore(this.clock);
     const cipher = new MessageCipher(options.secrets.ctrl.s2r, options.secrets.ctrl.r2s, "ctrl");
     this.control = new ControlChannel(cipher, (m) => options.transport.sendControl(m));
     this.sealer = new DataSealer(options.secrets.data.s2r);
@@ -258,25 +287,32 @@ export class SenderSession {
     const chunks = chunkCount(file.size);
     for (let chunk = 0; chunk < chunks; chunk++) {
       const length = chunkLength(file.size, chunk);
-      await this.waitFor(
-        () =>
-          this.results.has(idx) ||
-          (this.sentTotal - this.credited + length <= CREDIT_WINDOW_BYTES &&
-            this.options.transport.dataBufferedAmount < DATA_HIGH_WATER),
-      );
+      // Wait for room: credit from the receiver, and space in the browser's send queue.
+      while (!isFinished(this.store.phase) && !this.results.has(idx)) {
+        const credit = this.sentTotal - this.credited + length <= CREDIT_WINDOW_BYTES;
+        if (credit && this.options.transport.dataBufferedAmount < DATA_HIGH_WATER) break;
+        this.enter(credit ? "network" : "receiver");
+        await this.wake.wait();
+      }
       // The receiver gave up on this file (for example, disk full): move on.
-      if (isFinished(this.store.phase) || this.results.has(idx)) return;
-
+      if (isFinished(this.store.phase) || this.results.has(idx)) {
+        this.enter("idle");
+        return;
+      }
       let data: Uint8Array;
+      this.enter("reading");
       try {
         data = await file.source.read(chunk * CHUNK_SIZE, length);
         if (data.length !== length) throw new Error("short read");
       } catch {
+        this.enter("idle");
         await this.abandonFile(idx, "E_SOURCE_CHANGED");
         return;
       }
       hasher.update(data);
+      this.enter("encrypting");
       const frame = await this.sealer.seal({ fileIdx: idx, attempt, chunk }, data);
+      this.enter("idle");
       if (isFinished(this.store.phase)) return;
       this.options.transport.sendData(frame);
       this.sentTotal += length;
@@ -295,6 +331,28 @@ export class SenderSession {
   }
 
   /** Waits, without timers, until `ready()` holds or the session finishes. */
+  /** Flow-control and timing numbers for the diagnostics readout. Cheap; safe to poll. */
+  flow(): SenderFlow {
+    const timeIn = { ...this.timeIn };
+    if (this.waitSince > 0 && !isFinished(this.store.phase))
+      timeIn[this.wait] += this.clock.now() - this.waitSince;
+    return {
+      sentBytes: this.sentTotal,
+      inFlight: this.sentTotal - this.credited,
+      window: CREDIT_WINDOW_BYTES,
+      buffered: this.options.transport.dataBufferedAmount,
+      waitingOn: this.wait,
+      timeIn,
+    };
+  }
+
+  private enter(state: SenderWait): void {
+    const now = this.clock.now();
+    if (this.waitSince > 0) this.timeIn[this.wait] += now - this.waitSince;
+    this.wait = state;
+    this.waitSince = now;
+  }
+
   private async waitFor(ready: () => boolean): Promise<void> {
     while (!ready() && !isFinished(this.store.phase)) await this.wake.wait();
   }

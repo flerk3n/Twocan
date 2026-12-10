@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import {
   acceptOffer,
+  checkDetails,
   received,
   sha256,
   share,
@@ -41,6 +42,8 @@ test("sends one file by link, intact, and shows matching emoji on both sides", a
 
   const got = await received(people.receiver);
   expect(got["report.bin"]).toEqual({ size: file.buffer.length, sha256: sha256(file.buffer) });
+  await checkDetails(people.sender, "sender");
+  await checkDetails(people.receiver, "receiver");
   await people.close();
 });
 

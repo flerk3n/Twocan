@@ -7,8 +7,13 @@ export {
   SealedSignaling,
   type SignalLink,
 } from "./handshake.ts";
-export { type Offer, type ReceiverOptions, ReceiverSession } from "./receiver.ts";
-export { type SenderOptions, SenderSession } from "./sender.ts";
+export {
+  type Offer,
+  type ReceiverFlow,
+  type ReceiverOptions,
+  ReceiverSession,
+} from "./receiver.ts";
+export { type SenderFlow, type SenderOptions, SenderSession, type SenderWait } from "./sender.ts";
 export {
   type FileState,
   isFinished,

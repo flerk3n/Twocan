@@ -13,6 +13,7 @@ import { SignalClient } from "../net/signal-client.ts";
 import { diskSinks, pickSaveTarget } from "../storage/files.ts";
 import { ensureSpace, StagingArea, storageRoom } from "../storage/staging.ts";
 import { browserToken } from "./browser-token.ts";
+import { Diagnostics } from "./diagnostics.ts";
 import { Observable } from "./observable.ts";
 import { buildReport } from "./report.ts";
 import { SignalLinkAdapter } from "./signal-link.ts";
@@ -38,6 +39,7 @@ type Connected = {
   room: number | null;
   /** Staged mode, once accepted: where the files are. */
   staging: StagingArea | null;
+  diagnostics: Diagnostics;
 };
 
 export type ReceiveState =
@@ -63,6 +65,7 @@ export class ReceiveController {
   private refreshTimer?: ReturnType<typeof setInterval>;
   private started = 0;
   private staging?: StagingArea;
+  private diagnostics?: Diagnostics;
   private stopped = false;
   private running = false;
 
@@ -191,6 +194,16 @@ export class ReceiveController {
       secrets: result.secrets,
       sinkKind: mode === "disk" ? "directory" : "opfs",
     });
+    const diagnostics = new Diagnostics();
+    this.diagnostics = diagnostics;
+    diagnostics.start({
+      role: "receiver",
+      connection,
+      peer,
+      store: session.store,
+      sink: () => (mode === "disk" ? "disk" : "browser-storage"),
+      receiver: () => session.flow(),
+    });
     const offer = await Promise.race([session.start(), stopped]);
     const relay = joined.relay;
     const relayed = connection.startsWith("relay");
@@ -212,12 +225,14 @@ export class ReceiveController {
       mode,
       room,
       staging: null,
+      diagnostics,
     });
     if (relayed)
       this.refreshTimer = setInterval(() => client.send({ t: "refresh-ice" }), ICE_REFRESH_MS);
     if (blocked) session.abort(blocked);
 
     await session.done();
+    diagnostics.stop();
     client.send({
       t: "report",
       report: buildReport({
@@ -282,6 +297,7 @@ export class ReceiveController {
     if (this.stopped) return;
     this.stopped = true;
     if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.diagnostics?.stop();
     this.link?.dispose();
     const peer = this.peer;
     if ("session" in this.state.get()) setTimeout(() => peer?.close(), 1000);

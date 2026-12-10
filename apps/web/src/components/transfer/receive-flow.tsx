@@ -15,6 +15,7 @@ import {
   type ReceiveTarget,
 } from "@/transfer/receive-controller";
 import { ConnectionBadge, SasCode, Status } from "./bits";
+import { DetailsPanel } from "./details";
 import { FileList, type FileRow } from "./file-list";
 import { DonePanel, ErrorPanel, ProgressPanel, RelayNotice } from "./panels";
 
@@ -64,7 +65,12 @@ function Body({
     case "offer":
     case "choosing":
     case "active":
-      return <Connected state={state} controller={controller} onDone={onDone} />;
+      return (
+        <div className="space-y-5">
+          <Connected state={state} controller={controller} onDone={onDone} />
+          <DetailsPanel diagnostics={state.diagnostics} />
+        </div>
+      );
   }
 }
 

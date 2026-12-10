@@ -41,7 +41,9 @@ export function securityHeaders(signalUrl: string | undefined): Record<string, s
 
 /** Renders headers in Cloudflare Pages `_headers` format. */
 export function pagesHeadersFile(headers: Record<string, string>): string {
-  const lines = ["/*", ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)];
-  lines.push("", "/assets/*", "  Cache-Control: public, max-age=31536000, immutable", "");
+  // No long-lived caching for /assets/*: Pages answers a missing file with index.html and a 200,
+  // and a year-long cache would keep that wrong answer (an unstyled page) long after a deploy.
+  // Pages' default makes the browser revalidate, which costs a 304 per file.
+  const lines = ["/*", ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`), ""];
   return lines.join("\n");
 }
