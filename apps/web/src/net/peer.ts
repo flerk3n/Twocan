@@ -43,13 +43,15 @@ const peerSignalSchema = z.discriminatedUnion("t", [
 type PeerSignal = z.infer<typeof peerSignalSchema>;
 
 const CONNECT_TIMEOUT_MS = 30_000;
+/** Longest the NAT probe waits for STUN answers. */
+const NAT_PROBE_MS = 5000;
 
 export type PeerReady = { transport: PeerTransport; connection: ConnectionType };
 
 /** What this browser learned about its own network while connecting. No addresses. */
 export type LocalNetwork = {
   nat: NatMapping;
-  /** STUN/TURN servers that could report a public UDP port. */
+  /** STUN servers asked by the NAT probe. */
   udpServers: number;
   /** Public candidates gathered. */
   publicCandidates: number;
@@ -73,7 +75,7 @@ export class Peer {
   private readonly publicPorts = new Map<string, number[]>();
   private publicCandidates = 0;
   private ipv6 = false;
-  private readonly udpServers: number;
+  private udpServers = 0;
   constructor(
     private readonly role: "sender" | "receiver",
     ice: IceServer[],
@@ -84,7 +86,7 @@ export class Peer {
       iceServers: ice as RTCIceServer[],
       iceTransportPolicy: options.relayOnly ? "relay" : "all",
     });
-    this.udpServers = udpServerCount(ice.flatMap((s) => s.urls));
+    void this.probeNat(ice);
     this.ctrl = this.pc.createDataChannel("ctrl", { negotiated: true, id: 0, ordered: true });
     this.data = this.pc.createDataChannel("data", { negotiated: true, id: 1, ordered: true });
     for (const ch of [this.ctrl, this.data]) ch.binaryType = "arraybuffer";
@@ -139,14 +141,46 @@ export class Peer {
   }
 
   private noteCandidate(c: RTCIceCandidate): void {
-    const family = addressFamily(c.address);
-    if (family === "IPv6" && c.type !== "host") this.ipv6 = true;
-    if (c.type !== "srflx" || !c.address || c.port === null) return;
-    if (family === "IPv6") this.ipv6 = true;
-    this.publicCandidates++;
-    const ports = this.publicPorts.get(c.address) ?? [];
-    ports.push(c.port);
-    this.publicPorts.set(c.address, ports);
+    if (c.type !== "host" && addressFamily(c.address) === "IPv6") this.ipv6 = true;
+  }
+
+  /**
+   * Asks each STUN server which public port it sees, on a separate throwaway connection. The
+   * transfer's own connection is no use for this: Chrome can skip public addresses entirely once
+   * a local-network path is known. STUN only, so no relay is touched.
+   */
+  private async probeNat(ice: IceServer[]): Promise<void> {
+    const stun = ice.flatMap((s) => s.urls).filter((u) => u.startsWith("stun:"));
+    this.udpServers = udpServerCount(stun);
+    if (stun.length === 0) return;
+    let probe: RTCPeerConnection | undefined;
+    try {
+      probe = new RTCPeerConnection({ iceServers: [{ urls: stun }] });
+      probe.createDataChannel("probe");
+      const done = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, NAT_PROBE_MS);
+        (probe as RTCPeerConnection).addEventListener("icecandidate", (e) => {
+          const c = e.candidate;
+          if (!c) {
+            clearTimeout(timer);
+            resolve();
+            return;
+          }
+          if (addressFamily(c.address) === "IPv6" && c.type !== "host") this.ipv6 = true;
+          if (c.type !== "srflx" || !c.address || c.port === null) return;
+          this.publicCandidates++;
+          const ports = this.publicPorts.get(c.address) ?? [];
+          ports.push(c.port);
+          this.publicPorts.set(c.address, ports);
+        });
+      });
+      await probe.setLocalDescription(await probe.createOffer());
+      await done;
+    } catch {
+      // Diagnostics only: a failed probe just leaves the NAT as unknown.
+    } finally {
+      probe?.close();
+    }
   }
 
   close(): void {
