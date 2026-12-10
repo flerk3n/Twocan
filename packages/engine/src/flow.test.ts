@@ -1,5 +1,5 @@
 import { CHUNK_SIZE, CREDIT_WINDOW_BYTES } from "@twocan/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { chunkCount } from "./common.ts";
 import { ReceiverSession } from "./receiver.ts";
 import { SenderSession } from "./sender.ts";
@@ -17,7 +17,11 @@ const steppingClock = (): Clock => {
   return { now: () => ++t };
 };
 
-async function run(size: number, sinks: SinkFactory) {
+async function run(
+  size: number,
+  sinks: SinkFactory,
+  whileRunning?: (sender: SenderSession) => Promise<void>,
+) {
   const { sender: ss, receiver: rs } = await sessionSecrets();
   const t = memoryTransportPair();
   const files = [{ path: "a.bin", size, mime: "", lastModified: 0, source: syntheticSource(3) }];
@@ -35,6 +39,7 @@ async function run(size: number, sinks: SinkFactory) {
   const senderDone = sender.run();
   await receiver.start();
   await receiver.accept(sinks);
+  await whileRunning?.(sender);
   await Promise.all([senderDone, receiver.done()]);
   return { sender, receiver };
 }
@@ -55,9 +60,31 @@ describe("flow numbers for the diagnostics readout", () => {
     expect(r.writeMs).toBeGreaterThan(0);
   });
 
-  it("show the sender waiting on the receiver when writes are slow", async () => {
+  it("show the sender waiting on the receiver while writes are stuck", async () => {
+    // Writes block until released, so credit stops coming back and the window fills.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const sinks = memorySinks({ keep: false });
+    const blocked: SinkFactory = {
+      async open(file) {
+        const sink = await sinks.open(file);
+        return {
+          ...sink,
+          async write(chunk) {
+            await gate;
+            await sink.write(chunk);
+          },
+        };
+      },
+    };
     const size = CREDIT_WINDOW_BYTES + 8 * CHUNK_SIZE;
-    const { sender } = await run(size, memorySinks({ writeDelay: 40, keep: false }));
+    const { sender } = await run(size, blocked, async (s) => {
+      await vi.waitFor(() => expect(s.flow().waitingOn).toBe("receiver"), { timeout: 10_000 });
+      expect(s.flow().inFlight).toBeGreaterThan(CREDIT_WINDOW_BYTES - CHUNK_SIZE);
+      release();
+    });
     expect(sender.flow().timeIn.receiver).toBeGreaterThan(0);
   });
 
