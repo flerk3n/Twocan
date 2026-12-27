@@ -1,5 +1,12 @@
 {
   "name": "twocan",
+  "description": "Send files straight from your browser to someone else's, end-to-end encrypted",
+  "homepage": "https://usetwocan.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flerk3n/Twocan.git"
+  },
+  "bugs": "https://github.com/flerk3n/Twocan/issues",
   "private": true,
   "license": "MIT",
   "type": "module",
