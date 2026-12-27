@@ -2,7 +2,7 @@
 
 Send files of any size straight from your browser to someone else's. End-to-end encrypted, never uploaded, no account, no install.
 
-> **Status:** early development. Not launched and not security-audited yet. Staging: https://twocan-7fr.pages.dev
+> **Status:** early development. Not launched and not security-audited yet. Try it: https://usetwocan.pages.dev
 
 ## How it works
 1. Drop files on the page. You get a link, a QR code and a short code.

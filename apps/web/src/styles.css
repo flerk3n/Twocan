@@ -13,6 +13,7 @@
   --sky-from-low: #c9f0ea;
   --sky-to-top: #8fb0ea;
   --sky-to-low: #ffc296;
+  --disc: #fff0a3;
   --land: #0f5a43;
   --land-raised: #17694f;
   --land-foreground: #ecfbf0;
@@ -48,6 +49,7 @@
   --sky-from-low: #1b4a66;
   --sky-to-top: #1d1745;
   --sky-to-low: #8a3f5e;
+  --disc: #f3eed6;
   --land: #0a2f2b;
   --land-raised: #103d37;
   --land-border: #2a5f55;
@@ -176,6 +178,77 @@
     height: var(--fold);
     border-bottom-left-radius: 10px;
     background: linear-gradient(45deg, var(--primary) 50%, transparent 50.5%);
+  }
+}
+
+/*
+ * First paint, before the app has downloaded (markup in index.html). It waits a moment before
+ * showing the bird, so a quick load goes straight to the page without a flash.
+ */
+.boot {
+  @apply bg-sky;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  & svg {
+    width: 88px;
+    overflow: visible;
+    animation:
+      appear 0.3s 0.35s both,
+      glide 1.8s ease-in-out infinite;
+  }
+}
+noscript {
+  position: fixed;
+  inset: auto 0 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--foreground);
+  background: var(--card);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * Holds the place of the 3D scene while it loads: the same sun, where the scene will draw it (see
+ * WIDE and TALL in journey-scene.ts). If that takes a while, a small toucan circles it.
+ */
+@utility scene-sun {
+  --size: min(28svh, 80vw);
+  position: absolute;
+  top: 44%;
+  left: 55%;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--disc);
+  @media (width >= 64rem) {
+    --size: min(74svh, 92vw);
+    top: 53%;
+    left: 74.5%;
+  }
+}
+@keyframes orbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@utility scene-orbit {
+  position: absolute;
+  inset: 0;
+  animation:
+    appear 0.4s both,
+    orbit 3.6s linear infinite;
+  & img {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: clamp(64px, 26%, 128px);
+    translate: -50% -50%;
   }
 }
 

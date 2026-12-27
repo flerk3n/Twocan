@@ -8,7 +8,7 @@ const roomId = toBase64Url(new Uint8Array(12).fill(7));
 describe("links", () => {
   it("puts room id and secret only in the fragment", () => {
     const secret = generateLinkSecret();
-    const link = new URL(formatLink("https://twocan.pages.dev", { roomId, secret }));
+    const link = new URL(formatLink("https://usetwocan.pages.dev", { roomId, secret }));
     expect(link.pathname).toBe("/r");
     expect(link.search).toBe("");
     expect(link.hash.startsWith("#1.")).toBe(true);

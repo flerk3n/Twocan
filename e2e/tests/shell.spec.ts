@@ -92,3 +92,30 @@ test("files added halfway down the page bring the share card into view", async (
   await expect(page.getByTestId("share-link")).toBeInViewport({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "It takes two" })).toHaveCount(0);
 });
+
+test("shows a loader while the 3D scene is slow to arrive, without blocking the page", async ({
+  cleanPage: page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/journey-scene/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("scene-loader")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose files" })).toBeEnabled();
+  release();
+  await expect(page.getByTestId("scene-loader")).toHaveCount(0, { timeout: 20_000 });
+});
+
+test("shared links have a preview, and its image exists", async ({ request }) => {
+  const html = await (await request.get("/r")).text();
+  const site = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1] ?? "";
+  const image = /property="og:image" content="([^"]+)"/.exec(html)?.[1] ?? "";
+  expect(image.startsWith(site)).toBe(true);
+  const res = await request.get(new URL(image).pathname);
+  expect(res.headers()["content-type"]).toBe("image/jpeg");
+});

@@ -1,11 +1,22 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import branchArt from "@/assets/toucan-branch.webp";
+import flyingArt from "@/assets/toucan-flying.webp";
 import { copy } from "@/copy";
 import { cn } from "@/lib/utils";
 import type { JourneyScene, Mood } from "@/scene/journey-scene";
 
 /** Which half of the screen each part of the story sits on, so it never covers the bird. */
 const SIDES = ["left", "right", "left", "left"] as const;
+
+/** Loads faster than this show no loader, only the sun the scene fades in around. */
+const PATIENCE_MS = 400;
+
+/** The visitor asked for less data, or has too little to spend 150 KB on scenery. */
+function savesData(): boolean {
+  const c = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } })
+    .connection;
+  return c?.saveData === true || c?.effectiveType === "2g" || c?.effectiveType === "slow-2g";
+}
 
 /**
  * The first screen and the flight below it. One canvas stays put behind both while the page
@@ -25,6 +36,7 @@ export function Journey({
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<JourneyScene | null>(null);
   const [state, setState] = useState<"loading" | "live" | "fallback">("loading");
+  const [slow, setSlow] = useState(false);
   const moodRef = useRef(mood);
   moodRef.current = mood;
 
@@ -43,6 +55,10 @@ export function Journey({
     };
 
     const start = async () => {
+      if (savesData()) {
+        setState("fallback");
+        return;
+      }
       try {
         const { JourneyScene } = await import("@/scene/journey-scene");
         if (gone) return;
@@ -108,6 +124,8 @@ export function Journey({
     listen("resize", onScroll);
     onScroll();
 
+    const patience = setTimeout(() => setSlow(true), PATIENCE_MS);
+    cleanups.push(() => clearTimeout(patience));
     // After the page itself has painted and settled.
     const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 200));
     idle(() => void start(), { timeout: 1200 });
@@ -129,6 +147,20 @@ export function Journey({
     <div ref={track} className="relative isolate">
       <div className="pointer-events-none absolute inset-0 -z-10">
         <div className="sticky top-0 h-svh overflow-hidden bg-sky">
+          {/* Stays under the scene, which draws its own sun in the same place. */}
+          <div
+            aria-hidden="true"
+            className={cn(
+              "scene-sun transition-opacity delay-700 duration-300",
+              state === "live" && "opacity-0",
+            )}
+          >
+            {state === "loading" && slow && (
+              <div className="scene-orbit" data-testid="scene-loader">
+                <img src={flyingArt} alt="" className="toucan-edge" />
+              </div>
+            )}
+          </div>
           <canvas
             ref={canvas}
             role="img"
@@ -136,7 +168,7 @@ export function Journey({
             data-testid="scene"
             data-scene={state}
             className={cn(
-              "size-full transition-opacity duration-700",
+              "relative size-full transition-opacity duration-700",
               state === "live" ? "opacity-100" : "opacity-0",
             )}
           />

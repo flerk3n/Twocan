@@ -97,6 +97,8 @@ const STOPS = [0, 15.5, 28, SERVER_AT, TRIP];
 const LAST = STOPS.length - 1;
 const FOV = 26;
 const DISC_DISTANCE = 120;
+/** Roughly four seconds of bad frames at the lowest quality. */
+const GIVE_UP_AFTER = 240;
 
 const RESTING: ToucanPose = {
   flight: 0,
@@ -322,7 +324,8 @@ export class JourneyScene {
   /** Slow graphics: draw fewer pixels first, and stop altogether if that is not enough. */
   private keepsUp(elapsed: number): boolean {
     this.slow = elapsed > 26 ? this.slow + Math.min(6, elapsed / 26) : Math.max(0, this.slow - 0.5);
-    if (this.slow <= 45) return true;
+    // Giving up is final, so a busy moment on an otherwise capable machine must not cause it.
+    if (this.slow <= (this.ratio <= 0.75 ? GIVE_UP_AFTER : 45)) return true;
     if (this.ratio <= 0.75) return elapsed < 50;
     this.ratio = Math.max(0.75, this.ratio * 0.7);
     this.slow = 0;
