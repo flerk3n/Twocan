@@ -34,6 +34,8 @@ export type DiagView = {
   sink: string | null;
   network: LocalNetwork;
   path: PathStats | null;
+  /** Connections carrying file data side by side. */
+  lanes: number;
   sender: SenderFlow | null;
   receiver: ReceiverFlow | null;
   samples: DiagSample[];
@@ -113,6 +115,7 @@ export class Diagnostics {
         sink: src.sink(),
         network: src.peer.localNetwork(),
         path: path ?? prev?.path ?? null,
+        lanes: path ? src.peer.laneCount : (prev?.lanes ?? 1),
         sender,
         receiver,
         samples: [...this.samples],

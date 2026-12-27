@@ -7,6 +7,7 @@ export {
   SealedSignaling,
   type SignalLink,
 } from "./handshake.ts";
+export { LANE_HIGH_WATER, LANE_LOW_WATER, LaneBundle, type LaneLink } from "./lanes.ts";
 export {
   type Offer,
   type ReceiverFlow,

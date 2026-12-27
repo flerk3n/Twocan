@@ -89,6 +89,7 @@ export const copy = {
     },
     ipv6: "IPv6 on this device",
     ipv6Value: (seen: boolean) => (seen ? "Yes" : "Not seen"),
+    lanes: "Connections side by side",
     connectTime: "Time to connect",
     rtt: "Round trip",
     rttRange: (min: string, max: string) => `${min} to ${max} so far`,

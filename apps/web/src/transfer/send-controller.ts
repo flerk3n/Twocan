@@ -191,6 +191,8 @@ export class SendController {
     const started = performance.now();
     const done = session.run();
     const total = files.reduce((n, f) => n + f.size, 0);
+    // While the receiver reads the offer, so they are ready when it accepts.
+    void peer.openLanes(total);
     if (connection.startsWith("relay")) {
       if (!share.relay.available || total > share.relay.transferLimit)
         session.abort("E_RELAY_TOO_LARGE");

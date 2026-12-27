@@ -9,6 +9,10 @@ export interface PeerTransport {
   sendData(frame: Uint8Array): void;
   /** Bytes accepted by `sendData` but not yet handed to the network. */
   readonly dataBufferedAmount: number;
+  /** Stop sending at this many buffered bytes. Defaults to `DATA_HIGH_WATER`. */
+  readonly dataHighWater?: number | undefined;
+  /** Changes when `onDataDrain` fires. */
+  setDataLowWater?(bytes: number): void;
   /** Installs the engine's handlers. Called once. */
   connect(handlers: TransportHandlers): void;
   close(): void;

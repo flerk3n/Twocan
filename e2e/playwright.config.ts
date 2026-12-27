@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const WEB_PORT = 4173;
-const SIGNAL_PORT = 8788;
+// Override when another project already holds a port: Playwright would silently test that instead.
+const WEB_PORT = Number(process.env.TWOCAN_E2E_WEB_PORT ?? 4173);
+const SIGNAL_PORT = Number(process.env.TWOCAN_E2E_SIGNAL_PORT ?? 8788);
 export const SIGNAL_URL = `ws://127.0.0.1:${SIGNAL_PORT}`;
 
 export default defineConfig({
@@ -25,7 +26,7 @@ export default defineConfig({
       // in local workerd instead (it reads TURN keys from apps/signal-worker/.dev.vars).
       command:
         process.env.TWOCAN_E2E_SIGNAL === "worker"
-          ? `pnpm --filter @twocan/signal-worker exec wrangler dev --env e2e --port ${SIGNAL_PORT} --ip 127.0.0.1`
+          ? `pnpm --filter @twocan/signal-worker exec wrangler dev --env e2e --port ${SIGNAL_PORT} --ip 127.0.0.1 --var ALLOWED_ORIGINS:http://127.0.0.1:${WEB_PORT}`
           : "pnpm --filter @twocan/signal exec tsx src/main.ts",
       url: `http://127.0.0.1:${SIGNAL_PORT}/healthz`,
       env: {
@@ -44,8 +45,7 @@ export default defineConfig({
     },
     {
       // Production build + preview, so tests run under the real CSP and security headers.
-      command:
-        "pnpm --filter @twocan/web build && pnpm --filter @twocan/web preview --host 127.0.0.1",
+      command: `pnpm --filter @twocan/web build && pnpm --filter @twocan/web exec vite preview --strictPort --host 127.0.0.1 --port ${WEB_PORT}`,
       url: `http://127.0.0.1:${WEB_PORT}`,
       env: { VITE_SIGNAL_URL: SIGNAL_URL },
       reuseExistingServer: !process.env.CI,

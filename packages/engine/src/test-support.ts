@@ -21,6 +21,8 @@ export type Faults = {
   closeAfterDataBytes?: number;
   /** Deliver control messages this many macrotasks late, to reorder them against data. */
   controlLag?: number;
+  /** Each data frame takes this many extra macrotasks, like a slow connection. */
+  dataLag?: number;
 };
 
 const tick = () => new Promise<void>((r) => setImmediate(r));
@@ -81,7 +83,8 @@ class Endpoint implements PeerTransport {
   private async pump(): Promise<void> {
     this.pumping = true;
     while (this.dataQueue.length > 0 && !this.closed) {
-      await tick();
+      for (let i = 0; i <= (this.faults.dataLag ?? 0); i++) await tick();
+      if (this.closed) break;
       const frame = this.dataQueue.shift() as Uint8Array;
       this.dataBufferedAmount -= frame.byteLength;
       this.deliveredDataBytes += frame.byteLength;

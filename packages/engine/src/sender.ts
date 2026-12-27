@@ -290,7 +290,8 @@ export class SenderSession {
       // Wait for room: credit from the receiver, and space in the browser's send queue.
       while (!isFinished(this.store.phase) && !this.results.has(idx)) {
         const credit = this.sentTotal - this.credited + length <= CREDIT_WINDOW_BYTES;
-        if (credit && this.options.transport.dataBufferedAmount < DATA_HIGH_WATER) break;
+        const { dataBufferedAmount, dataHighWater = DATA_HIGH_WATER } = this.options.transport;
+        if (credit && dataBufferedAmount < dataHighWater) break;
         this.enter(credit ? "network" : "receiver");
         await this.wake.wait();
       }
@@ -330,7 +331,6 @@ export class SenderSession {
     await this.waitFor(() => this.results.has(idx));
   }
 
-  /** Waits, without timers, until `ready()` holds or the session finishes. */
   /** Flow-control and timing numbers for the diagnostics readout. Cheap; safe to poll. */
   flow(): SenderFlow {
     const timeIn = { ...this.timeIn };
@@ -353,6 +353,7 @@ export class SenderSession {
     this.waitSince = now;
   }
 
+  /** Waits, without timers, until `ready()` holds or the session finishes. */
   private async waitFor(ready: () => boolean): Promise<void> {
     while (!ready() && !isFinished(this.store.phase)) await this.wake.wait();
   }

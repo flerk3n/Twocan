@@ -52,6 +52,7 @@ function Readout({ view }: { view: DiagView }) {
         )}
         <Row label={t.thisDevice} value={endLabel(p?.local ?? null)} />
         <Row label={t.otherDevice} value={endLabel(p?.remote ?? null)} />
+        <Row label={t.lanes} value={String(view.lanes)} id="lanes" />
         <Row label={t.nat} value={t.natValue[net.nat]} id="nat" />
         <Row label={t.ipv6} value={t.ipv6Value(net.ipv6)} />
         <Row

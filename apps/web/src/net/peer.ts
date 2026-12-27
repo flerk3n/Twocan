@@ -1,11 +1,14 @@
 import {
   DATA_LOW_WATER,
+  LaneBundle,
   type PeerTransport,
   type SealedSignaling,
   type TransportHandlers,
 } from "@twocan/engine";
 import { type ConnectionType, type IceServer, TwocanError } from "@twocan/protocol";
 import { z } from "zod";
+import { LaneConnection } from "./lane.ts";
+import { laneOverride, MAX_LANES, planLanes } from "./lane-plan.ts";
 import {
   addressFamily,
   connectionOf,
@@ -38,6 +41,16 @@ const peerSignalSchema = z.discriminatedUnion("t", [
         usernameFragment: z.string().max(256).nullable().optional(),
       })
       .nullable(),
+  }),
+  // Extra connections for the data stream. Older versions ignore these and stay on one.
+  z.strictObject({
+    t: z.literal("lane"),
+    lane: z
+      .int()
+      .min(1)
+      .max(MAX_LANES - 1),
+    type: z.enum(["offer", "answer"]),
+    sdp: z.string().max(32 * 1024),
   }),
 ]);
 type PeerSignal = z.infer<typeof peerSignalSchema>;
@@ -76,9 +89,13 @@ export class Peer {
   private publicCandidates = 0;
   private ipv6 = false;
   private udpServers = 0;
+  private readonly bundle: LaneBundle;
+  private readonly lanes = new Map<number, LaneConnection>();
+  private connection: ConnectionType = "none";
+
   constructor(
     private readonly role: "sender" | "receiver",
-    ice: IceServer[],
+    private ice: IceServer[],
     private readonly signaling: SealedSignaling,
     options: { relayOnly?: boolean } = {},
   ) {
@@ -91,6 +108,8 @@ export class Peer {
     this.data = this.pc.createDataChannel("data", { negotiated: true, id: 1, ordered: true });
     for (const ch of [this.ctrl, this.data]) ch.binaryType = "arraybuffer";
     this.data.bufferedAmountLowThreshold = DATA_LOW_WATER;
+
+    this.bundle = new LaneBundle(this.primary());
 
     this.pc.addEventListener("icecandidate", (e) => {
       const c = e.candidate;
@@ -116,15 +135,71 @@ export class Peer {
 
   /** Replaces TURN credentials during a long relayed transfer. */
   updateIce(ice: IceServer[]): void {
-    const config = this.pc.getConfiguration();
-    this.pc.setConfiguration({ ...config, iceServers: ice as RTCIceServer[] });
+    this.ice = ice;
+    for (const pc of [this.pc, ...[...this.lanes.values()].map((l) => l.pc)]) {
+      if (pc.signalingState === "closed") continue;
+      const servers = pc === this.pc ? ice : this.laneIce();
+      pc.setConfiguration({ ...pc.getConfiguration(), iceServers: servers as RTCIceServer[] });
+    }
+  }
+
+  /**
+   * Sender only: opens extra connections if this path gains from them. They join the transfer one
+   * by one as they open; any that fail are simply not used.
+   */
+  async openLanes(totalBytes: number): Promise<void> {
+    const count = planLanes(await this.pathStats(), totalBytes, laneOverride());
+    for (let lane = 1; lane < count && !this.closed; lane++) {
+      const conn = new LaneConnection(this.laneIce());
+      this.lanes.set(lane, conn);
+      void conn
+        .offer()
+        .then((sdp) => this.send({ t: "lane", lane, type: "offer", sdp }))
+        .catch(() => this.dropLane(lane));
+      this.joinWhenOpen(lane, conn);
+    }
+  }
+
+  /** Connections carrying file data now. */
+  get laneCount(): number {
+    return this.bundle.laneCount;
+  }
+
+  private joinWhenOpen(lane: number, conn: LaneConnection): void {
+    conn.opened().then(
+      (link) => this.bundle.addLane(link),
+      () => this.dropLane(lane),
+    );
+  }
+
+  private dropLane(lane: number): void {
+    this.lanes.get(lane)?.close();
+    this.lanes.delete(lane);
+  }
+
+  /** A direct transfer must not quietly use the relay, so its extra lanes get no relay servers. */
+  private laneIce(): IceServer[] {
+    if (this.connection !== "direct") return this.ice;
+    return this.ice.flatMap((s) => {
+      const urls = [s.urls].flat().filter((u) => u.startsWith("stun:"));
+      return urls.length > 0 ? [{ urls }] : [];
+    });
   }
 
   /** The current path, for the diagnostics readout. Null once closed. */
   async pathStats(): Promise<PathStats | null> {
     if (this.closed) return null;
     try {
-      return readPath(await this.pc.getStats());
+      const path = readPath(await this.pc.getStats());
+      // Bytes are for the whole transfer; everything else describes the first connection.
+      for (const lane of this.lanes.values()) {
+        if (lane.pc.connectionState !== "connected") continue;
+        const extra = readPath(await lane.pc.getStats());
+        if (extra.wireSent !== null) path.wireSent = (path.wireSent ?? 0) + extra.wireSent;
+        if (extra.wireReceived !== null)
+          path.wireReceived = (path.wireReceived ?? 0) + extra.wireReceived;
+      }
+      return path;
     } catch {
       return null;
     }
@@ -186,6 +261,8 @@ export class Peer {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    for (const lane of this.lanes.values()) lane.close();
+    this.lanes.clear();
     this.ctrl.close();
     this.data.close();
     this.pc.close();
@@ -204,7 +281,8 @@ export class Peer {
       this.failedPromise(),
     );
     this.connectMs = Math.round(performance.now() - this.startedAt);
-    return { transport: this.transport(), connection: await connectionType(this.pc) };
+    this.connection = await connectionType(this.pc);
+    return { transport: this.bundle, connection: this.connection };
   }
 
   private failedPromise(): Promise<never> {
@@ -223,6 +301,10 @@ export class Peer {
     const parsed = peerSignalSchema.safeParse(raw);
     if (!parsed.success || this.closed) return;
     const m = parsed.data;
+    if (m.t === "lane") {
+      await this.onLane(m).catch(() => this.dropLane(m.lane));
+      return;
+    }
     if (m.t === "sdp") {
       // Only the sender offers and only the receiver answers.
       if ((m.type === "offer") !== (this.role === "receiver")) return;
@@ -242,7 +324,22 @@ export class Peer {
     else if (this.pendingCandidates.length < 64) this.pendingCandidates.push(m.candidate);
   }
 
-  private transport(): PeerTransport {
+  private async onLane(m: Extract<PeerSignal, { t: "lane" }>): Promise<void> {
+    const known = this.lanes.get(m.lane);
+    if (this.role === "sender") {
+      if (m.type === "answer" && known) await known.accept(m.sdp);
+      return;
+    }
+    if (m.type !== "offer" || known) return;
+    // The sender can get here first; whether TURN may be used depends on our own path.
+    await this.ready;
+    const conn = new LaneConnection(this.laneIce());
+    this.lanes.set(m.lane, conn);
+    this.joinWhenOpen(m.lane, conn);
+    await this.send({ t: "lane", lane: m.lane, type: "answer", sdp: await conn.answer(m.sdp) });
+  }
+
+  private primary(): PeerTransport {
     const { ctrl, data, pc } = this;
     let handlers: TransportHandlers | undefined;
     const early: { ch: "ctrl" | "data"; bytes: Uint8Array }[] = [];
@@ -273,6 +370,9 @@ export class Peer {
       sendData: (f) => data.readyState === "open" && data.send(f as Uint8Array<ArrayBuffer>),
       get dataBufferedAmount() {
         return data.bufferedAmount;
+      },
+      setDataLowWater: (bytes) => {
+        data.bufferedAmountLowThreshold = bytes;
       },
       connect: (h) => {
         handlers = h;
