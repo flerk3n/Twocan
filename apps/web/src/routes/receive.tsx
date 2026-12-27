@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { completeWord, normalizeCode, parseCode } from "@twocan/crypto";
-import { KeyRound } from "lucide-react";
 import { useId, useState } from "react";
+import { SkyPage } from "@/components/sky-page";
 import { ReceiveFlow } from "@/components/transfer/receive-flow";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,7 +17,7 @@ function ReceiveByCode() {
   const navigate = useNavigate();
   const caps = browserCapabilities();
   return (
-    <section className="mx-auto max-w-xl px-5 pt-14 pb-24 sm:pt-20">
+    <SkyPage>
       {caps.tier === "unsupported" ? (
         <UnsupportedBrowser missing={caps.missing} />
       ) : target ? (
@@ -25,7 +25,7 @@ function ReceiveByCode() {
       ) : (
         <CodeForm onSubmit={setTarget} />
       )}
-    </section>
+    </SkyPage>
   );
 }
 
@@ -48,12 +48,9 @@ function CodeForm({ onSubmit }: { onSubmit: (t: ReceiveTarget) => void }) {
   };
 
   return (
-    <Card className="p-6">
-      <div className="mb-5 grid size-12 place-items-center rounded-2xl bg-primary-soft text-primary ring-1 ring-primary/20">
-        <KeyRound className="size-5" aria-hidden="true" />
-      </div>
-      <h1 className="font-semibold text-xl tracking-tight">{copy.receive.title}</h1>
-      <p className="mt-1 text-muted-foreground text-sm">{copy.receive.lede}</p>
+    <Card className="p-7 sm:p-9">
+      <h1 className="font-bold text-4xl leading-none tracking-[-0.02em]">{copy.receive.title}</h1>
+      <p className="mt-3 text-muted-foreground">{copy.receive.lede}</p>
       <form
         className="mt-5 space-y-3"
         onSubmit={(e) => {
@@ -77,7 +74,8 @@ function CodeForm({ onSubmit }: { onSubmit: (t: ReceiveTarget) => void }) {
             setValue(e.currentTarget.value);
             setError(false);
           }}
-          className="h-12 w-full rounded-lg border bg-card px-4 font-mono text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[invalid=true]:border-danger"
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="h-14 w-full rounded-xl border border-input bg-muted px-4 font-mono text-lg placeholder:text-muted-foreground aria-[invalid=true]:border-danger"
         />
         {suggestions.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -85,7 +83,7 @@ function CodeForm({ onSubmit }: { onSubmit: (t: ReceiveTarget) => void }) {
               <button
                 key={w}
                 type="button"
-                className="rounded-md border px-2 py-0.5 font-mono text-xs hover:bg-accent"
+                className="h-9 cursor-pointer rounded-lg bg-accent px-3 font-mono text-sm hover:bg-cobalt-soft"
                 onClick={() =>
                   setValue(
                     normalizeCode([...parts.slice(0, -1), w].join("-")) +
@@ -99,11 +97,11 @@ function CodeForm({ onSubmit }: { onSubmit: (t: ReceiveTarget) => void }) {
           </div>
         )}
         {error && (
-          <p className="text-danger text-sm" role="alert">
+          <p id={`${id}-error`} className="text-danger text-sm" role="alert">
             {copy.receive.invalid}
           </p>
         )}
-        <Button type="submit" size="lg" className="w-full" data-testid="code-submit">
+        <Button type="submit" size="xl" className="w-full" data-testid="code-submit">
           {copy.receive.submit}
         </Button>
       </form>

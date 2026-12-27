@@ -11,7 +11,7 @@ Send files of any size straight from your browser to someone else's. End-to-end 
 
 Keys are derived in the two browsers and never reach a server. If your networks block a direct connection, an encrypted relay carries the data (up to 5 GB per transfer).
 
-Works in Chromium browsers (Chrome, Edge, Brave, Opera, Arc, Vivaldi) on desktop.
+Works in every current browser. Desktop Chrome and Edge save straight to disk with no size limit; Firefox, Safari and phones hold files in browser storage first, so free space there is the limit.
 
 ## Develop
 Requires Node.js 22.12+ and pnpm 10.

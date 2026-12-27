@@ -3,52 +3,77 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens. Neutral zinc surfaces, one accent: Beak Orange.
- * Text on the accent is near-black, which passes WCAG AA; white on orange would not.
+ * Design tokens, taken from a toco toucan and the sky it flies through: ink plumage, white bib,
+ * papaya-to-mango bill, cobalt eye. By day the sky runs from morning (where you are) to late
+ * afternoon (where they are); at night, from night to dawn.
+ * Text on papaya is near-black, which passes WCAG AA; white on it would not.
  */
 :root {
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.21 0.006 285.9);
-  --card: oklch(1 0 0);
+  --sky-from-top: #55bfd8;
+  --sky-from-low: #c9f0ea;
+  --sky-to-top: #8fb0ea;
+  --sky-to-low: #ffc296;
+  --land: #0f5a43;
+  --land-raised: #17694f;
+  --land-foreground: #ecfbf0;
+  --land-muted: #b5dcc6;
+  --land-border: #3a8168;
+
+  --background: #c9f0ea;
+  --foreground: #0d2733;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --muted: oklch(0.967 0.001 286.4);
-  --muted-foreground: oklch(0.47 0.013 285.9);
-  --border: oklch(0.92 0.004 286.3);
-  --input: oklch(0.92 0.004 286.3);
-  --accent: oklch(0.967 0.001 286.4);
+  --muted: #eef6f7;
+  --muted-foreground: #4a6470;
+  --border: #d3e2e6;
+  --input: #93acb6;
+  --accent: #e2f1f3;
   --accent-foreground: var(--foreground);
-  --primary: oklch(0.7 0.2 45);
-  --primary-foreground: oklch(0.18 0.03 45);
-  --primary-soft: oklch(0.7 0.2 45 / 0.12);
-  --ring: oklch(0.7 0.2 45);
-  --success: oklch(0.6 0.15 155);
-  --warning: oklch(0.75 0.16 75);
-  --danger: oklch(0.58 0.22 27);
-  --grid-dot: oklch(0.21 0.006 285.9 / 0.08);
+  --primary: #ff7a1f;
+  --primary-hover: #ff8f3a;
+  --primary-foreground: #2a0f00;
+  --primary-soft: #fff0e2;
+  --mango: #ffc233;
+  --cobalt: #2150d6;
+  --cobalt-soft: #e8eefe;
+  --ring: #2150d6;
+  --success: #0c7a4f;
+  --warning: #8a5200;
+  --danger: #b8241a;
+  --shadow: 12 58 82;
 }
 
 .dark {
-  --background: oklch(0.141 0.005 285.8);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.18 0.006 285.9);
-  --card-foreground: var(--foreground);
-  --muted: oklch(0.24 0.006 286);
-  --muted-foreground: oklch(0.71 0.013 286);
-  --border: oklch(1 0 0 / 0.1);
-  --input: oklch(1 0 0 / 0.14);
-  --accent: oklch(0.26 0.006 286);
-  --accent-foreground: var(--foreground);
-  --primary: oklch(0.72 0.19 47);
-  --primary-foreground: oklch(0.16 0.03 45);
-  --primary-soft: oklch(0.72 0.19 47 / 0.16);
-  --ring: oklch(0.72 0.19 47);
-  --success: oklch(0.7 0.15 155);
-  --warning: oklch(0.8 0.15 80);
-  --danger: oklch(0.68 0.2 25);
-  --grid-dot: oklch(1 0 0 / 0.07);
+  --sky-from-top: #0b1b3a;
+  --sky-from-low: #1b4a66;
+  --sky-to-top: #1d1745;
+  --sky-to-low: #8a3f5e;
+  --land: #0a2f2b;
+  --land-raised: #103d37;
+  --land-border: #2a5f55;
+
+  --background: #0f2947;
+  --foreground: #ecf5f8;
+  --card: #11263b;
+  --muted: #1a344c;
+  --muted-foreground: #a9c1cf;
+  --border: #2a4660;
+  --input: #5b7b93;
+  --accent: #21405b;
+  --primary: #ff8330;
+  --primary-hover: #ff9850;
+  --primary-soft: #3a2a2a;
+  --cobalt: #9db8ff;
+  --cobalt-soft: #1c3260;
+  --ring: #ffc233;
+  --success: #5fd6a0;
+  --warning: #ffc561;
+  --danger: #ff9385;
+  --shadow: 0 0 0;
 }
 
 @theme inline {
+  --font-display: "Gabarito Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
 
@@ -65,6 +90,15 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
+  --color-primary-hover: var(--primary-hover);
+  --color-mango: var(--mango);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-soft: var(--cobalt-soft);
+  --color-land: var(--land);
+  --color-land-raised: var(--land-raised);
+  --color-land-foreground: var(--land-foreground);
+  --color-land-muted: var(--land-muted);
+  --color-land-border: var(--land-border);
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -77,23 +111,150 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/60;
+    @apply border-border outline-ring;
   }
   html {
-    @apply bg-background text-foreground antialiased;
-    font-feature-settings: "ss01", "cv11";
+    @apply bg-land text-foreground antialiased;
+    accent-color: var(--primary);
+    scrollbar-color: var(--input) transparent;
   }
   body {
     @apply min-h-dvh font-sans;
   }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
   ::selection {
-    @apply bg-primary/30;
+    background: var(--mango);
+    color: #2a1a00;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  input,
+  textarea {
+    caret-color: var(--primary);
   }
 }
 
-@utility bg-dot-grid {
-  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
-  background-size: 22px 22px;
+/* The sky behind everything. --trip runs from 0 (your place) to 1 (theirs). */
+@utility bg-sky {
+  --t: calc(var(--trip, 0) * 100%);
+  background: linear-gradient(
+    color-mix(in srgb, var(--sky-to-top) var(--t), var(--sky-from-top)),
+    color-mix(in srgb, var(--sky-to-low) var(--t), var(--sky-from-low)) 72%
+  );
+}
+
+/*
+ * A sheet of paper with its corner folded over: the same page the toucan carries. The shadow is a
+ * filter on the wrapper, since a box shadow would be cut off with the corner.
+ */
+@utility sheet {
+  --fold: 34px;
+  position: relative;
+  filter: drop-shadow(0 1px 1px rgb(var(--shadow) / 0.16))
+    drop-shadow(0 18px 28px rgb(var(--shadow) / 0.2));
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 24px;
+    background: var(--card);
+    clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%);
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: var(--fold);
+    height: var(--fold);
+    border-bottom-left-radius: 10px;
+    background: linear-gradient(45deg, var(--primary) 50%, transparent 50.5%);
+  }
+}
+
+/* Dropping files on the page: the outline of the target marches while files hover over it. */
+@keyframes march {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+@utility animate-march {
+  animation: march 0.9s linear infinite;
+}
+
+/* Range input for the sum on the landing page, which sits on the green ground. */
+@utility slider {
+  display: block;
+  width: 100%;
+  height: 28px;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  &::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--land-border);
+  }
+  &::-moz-range-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--land-border);
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    margin-top: -10px;
+    border-radius: 50%;
+    border: 5px solid var(--primary);
+    background: #fff;
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 5px solid var(--primary);
+    background: #fff;
+  }
+  &:focus-visible {
+    outline-color: var(--mango);
+    border-radius: 14px;
+  }
+}
+
+/* Black plumage on a night sky or a dark card: a thin rim of moonlight keeps its outline. */
+@utility toucan-edge {
+  .dark & {
+    filter: drop-shadow(0 0 0.6px #b9d6ea) drop-shadow(0 0 1.5px #7fa9c6);
+  }
+}
+
+/* Something new arrived in a card: it settles in from just below. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@utility animate-arrive {
+  animation: arrive 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes glide {
+  50% {
+    transform: translateY(-5px) rotate(-2deg);
+  }
+}
+@utility animate-glide {
+  animation: glide 2.6s ease-in-out infinite;
 }
 
 /* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must override every component transition */

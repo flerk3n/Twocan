@@ -10,7 +10,7 @@ export function ThemeToggle() {
   const Icon = ICONS[preference];
   return (
     <Button
-      variant="ghost"
+      variant="onSky"
       size="icon"
       onClick={cycle}
       aria-label={copy.theme[preference]}

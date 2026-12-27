@@ -33,7 +33,11 @@ export function ReceiveFlow({ target, onDone }: { target: ReceiveTarget; onDone:
   const state = useObservable(controller.state);
 
   return (
-    <Card className="p-6" data-testid="receive-card" data-state={state.kind}>
+    <Card
+      className="px-5 pt-6 pb-6 sm:px-9 sm:pt-8"
+      data-testid="receive-card"
+      data-state={state.kind}
+    >
       <Body state={state} controller={controller} onDone={onDone} />
     </Card>
   );
@@ -105,6 +109,7 @@ function Connected({
         store={state.session.store}
         rows={rows}
         side="receiver"
+        relayed={relayed}
         onAgain={onDone}
         title={state.staging ? copy.done.ready : undefined}
       >
@@ -131,11 +136,13 @@ function Connected({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex min-h-6 items-center justify-between pr-6">
         <ConnectionBadge connection={state.connection} />
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {state.sas.map((s) => s.emoji).join(" ")}
-        </span>
+        {state.kind === "active" && (
+          <span className="text-base" title={copy.verify.title}>
+            {state.sas.map((s) => s.emoji).join(" ")}
+          </span>
+        )}
       </div>
       {relayed && <RelayNotice relay={state.relay} blocked={blocked !== null} />}
       {state.kind === "active" ? (
@@ -143,6 +150,7 @@ function Connected({
           store={state.session.store}
           rows={rows}
           side="receiver"
+          relayed={relayed}
           onCancel={() => controller.cancel()}
         />
       ) : (
@@ -164,19 +172,19 @@ function Offer({
   const [busy, setBusy] = useState(false);
   const blocked = state.kind === "offer" ? state.blocked : null;
   return (
-    <div className="space-y-4" data-testid="offer">
+    <div className="animate-arrive space-y-4" data-testid="offer">
       <div>
-        <h2 className="font-semibold text-xl tracking-tight">{copy.offer.title}</h2>
-        <p className="mt-1 text-muted-foreground text-sm" data-testid="offer-total">
+        <h1 className="font-bold text-4xl leading-none tracking-[-0.02em]">{copy.offer.title}</h1>
+        <p className="mt-2 font-medium text-lg" data-testid="offer-total">
           {copy.files.total(
             plural(state.offer.totalFiles, "file", "files"),
             formatBytes(state.offer.totalBytes),
           )}
         </p>
+        <p className="mt-1 text-muted-foreground text-sm">{copy.offer.from}</p>
       </div>
       <FileList rows={rows} />
       <SasCode sas={state.sas} />
-      <p className="text-muted-foreground text-sm">{copy.offer.from}</p>
       {state.mode === "staged" && <StagedNote room={state.room} total={state.offer.totalBytes} />}
       {state.kind === "choosing" ? (
         <Status>{state.mode === "staged" ? copy.offer.preparing : copy.offer.choosing}</Status>
@@ -185,7 +193,7 @@ function Offer({
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button
               size="lg"
-              className="flex-1"
+              className="flex-1 max-sm:py-3"
               disabled={blocked !== null || busy}
               onClick={async () => {
                 setBusy(true);
@@ -208,7 +216,7 @@ function Offer({
             </Button>
           </div>
           {state.mode === "disk" && (
-            <p className="text-center text-muted-foreground text-xs">{copy.offer.savePrompt}</p>
+            <p className="text-muted-foreground text-sm">{copy.offer.savePrompt}</p>
           )}
         </div>
       )}
@@ -221,7 +229,7 @@ function StagedNote({ room, total }: { room: number | null; total: number }) {
   const caps = browserCapabilities();
   const tight = room !== null && room < total;
   return (
-    <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm" data-testid="staged-note">
+    <div className="space-y-2 rounded-2xl bg-muted p-4 text-sm" data-testid="staged-note">
       <p>{copy.offer.staged}</p>
       {room !== null && (
         <p className="text-muted-foreground">{copy.offer.room(formatBytes(room))}</p>
@@ -270,7 +278,7 @@ function StagedSave({
             <Download />
             {copy.done.saveAll}
           </Button>
-          <ul className="max-h-60 divide-y overflow-y-auto rounded-xl border text-left text-sm">
+          <ul className="max-h-60 divide-y overflow-y-auto rounded-2xl bg-muted text-sm">
             {ready.map((f) => (
               <li key={f.idx} className="flex items-center gap-3 px-3 py-2">
                 <span className="min-w-0 flex-1 truncate">{downloadName(f.segments)}</span>
@@ -282,7 +290,7 @@ function StagedSave({
           </ul>
         </>
       )}
-      <p className="text-muted-foreground text-xs">{copy.done.saveHint}</p>
+      <p className="text-muted-foreground text-sm">{copy.done.saveHint}</p>
     </div>
   );
 }

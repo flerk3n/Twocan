@@ -7,16 +7,16 @@ import { copy } from "@/copy";
 
 export function SiteHeader() {
   return (
-    <header className="relative z-40">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-        <Link
-          to="/"
-          className="rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
+    <header className="absolute inset-x-0 top-0 z-40">
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 lg:px-10">
+        <Link to="/" className="rounded-lg">
           <Logo />
         </Link>
-        <nav className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" asChild>
+        <nav className="flex items-center gap-0.5">
+          <Button variant="onSky" size="md" className="max-[380px]:hidden" asChild>
+            <Link to="/receive">{copy.nav.receive}</Link>
+          </Button>
+          <Button variant="onSky" size="icon" asChild>
             <a
               href="https://github.com/flerk3n/Twocan"
               target="_blank"

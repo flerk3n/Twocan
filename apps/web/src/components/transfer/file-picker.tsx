@@ -1,4 +1,5 @@
-import { Plus, Upload } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { copy } from "@/copy";
@@ -72,13 +73,25 @@ export function DropOverlay({ visible }: { visible: boolean }) {
     <div
       aria-hidden="true"
       className={cn(
-        "pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/70 backdrop-blur-sm transition-opacity duration-150",
+        "pointer-events-none fixed inset-0 z-50 p-3 transition-opacity duration-150",
         visible ? "opacity-100" : "opacity-0",
       )}
     >
-      <div className="rounded-2xl border-2 border-primary border-dashed bg-card px-10 py-8 font-semibold text-lg shadow-xl">
+      <svg className="size-full overflow-visible" aria-hidden="true">
+        <rect
+          width="100%"
+          height="100%"
+          rx="28"
+          fill="none"
+          strokeWidth="5"
+          strokeDasharray="22 14"
+          strokeLinecap="round"
+          className={cn("stroke-primary", visible && "animate-march")}
+        />
+      </svg>
+      <p className="absolute bottom-10 left-1/2 -translate-x-1/2 rounded-2xl bg-primary px-7 py-4 font-bold font-display text-2xl text-primary-foreground">
         {copy.home.dropOverlay}
-      </div>
+      </p>
     </div>
   );
 }
@@ -88,11 +101,16 @@ export function FileInputButton({
   children,
   variant = "primary",
   size = "lg",
+  className,
+  main = false,
 }: {
   onFiles: (files: PickedFile[]) => void;
   children: ReactNode;
   variant?: "primary" | "secondary" | "ghost";
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
+  className?: string;
+  /** The page's own "Choose files", which other buttons can point to. */
+  main?: boolean;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -112,25 +130,39 @@ export function FileInputButton({
           e.currentTarget.value = "";
         }}
       />
-      <Button variant={variant} size={size} onClick={() => input.current?.click()}>
+      <Button
+        variant={variant}
+        size={size}
+        className={className}
+        data-choose-files={main ? "" : undefined}
+        onClick={() => input.current?.click()}
+      >
         {children}
       </Button>
     </>
   );
 }
 
-/** The empty send card: one big target. */
+/** The empty send card: pick files, or go and receive some. */
 export function DropZone({ onFiles }: { onFiles: (files: PickedFile[]) => void }) {
   return (
-    <div className="group relative flex flex-col items-center rounded-xl border border-input border-dashed bg-muted/40 px-6 py-14 text-center transition-colors hover:border-primary/50 hover:bg-primary-soft">
-      <div className="mb-5 grid size-14 place-items-center rounded-2xl bg-primary-soft text-primary ring-1 ring-primary/20">
-        <Upload className="size-6" aria-hidden="true" />
-      </div>
-      <h2 className="font-semibold text-lg tracking-tight">{copy.home.dropTitle}</h2>
-      <p className="mt-1 text-muted-foreground text-sm">{copy.home.dropHint}</p>
+    <div className="px-7 pt-8 pb-6 sm:px-9">
+      <h2 className="font-bold text-3xl tracking-[-0.02em]">{copy.home.dropTitle}</h2>
+      <p className="mt-1.5 text-muted-foreground">{copy.home.dropHint}</p>
       <div className="mt-6">
-        <FileInputButton onFiles={onFiles}>{copy.home.choose}</FileInputButton>
+        <FileInputButton onFiles={onFiles} size="xl" className="w-full" main>
+          {copy.home.choose}
+        </FileInputButton>
       </div>
+      <p className="mt-5 flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-sm">
+        {copy.home.haveCode}
+        <Link
+          to="/receive"
+          className="py-1.5 font-semibold text-foreground underline decoration-2 decoration-primary underline-offset-4 hover:decoration-mango"
+        >
+          {copy.home.receive}
+        </Link>
+      </p>
     </div>
   );
 }

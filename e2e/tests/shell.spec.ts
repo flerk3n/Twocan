@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.ts";
+import { testFile } from "./transfer-helpers.ts";
 
 test("home renders under the production CSP with no errors", async ({ cleanPage: page }) => {
   await page.goto("/");
@@ -47,4 +48,47 @@ test("two independent browser contexts load side by side", async ({ browser }) =
   await expect(a.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(b.getByRole("heading", { level: 1 })).toBeVisible();
   await Promise.all([sender.close(), receiver.close()]);
+});
+
+test("scrolling carries the trip from one end to the other", async ({ cleanPage: page }) => {
+  await page.goto("/");
+  // A live scene with a graphics chip, a picture without one (as in CI).
+  await expect(page.getByTestId("scene")).toHaveAttribute("data-scene", /live|fallback/, {
+    timeout: 20_000,
+  });
+  const trip = () =>
+    page.evaluate(() => {
+      const track = document.querySelector<HTMLElement>("[style*='--trip']");
+      return Number(track?.style.getPropertyValue("--trip"));
+    });
+  expect(await trip()).toBe(0);
+  await page.getByRole("heading", { name: "It takes two" }).scrollIntoViewIfNeeded();
+  await expect.poll(trip).toBeGreaterThan(0.8);
+  await page.getByRole("button", { name: "Send files" }).click();
+  await expect(page.getByRole("button", { name: "Choose files" })).toBeFocused();
+  await expect.poll(trip).toBe(0);
+});
+
+test("works with reduced motion and never scrolls sideways", async ({ cleanPage: page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 780 });
+    for (const path of ["/", "/receive"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(extra, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test("files added halfway down the page bring the share card into view", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("heading", { name: "It takes two" }).scrollIntoViewIfNeeded();
+  await page
+    .getByTestId("file-input")
+    .first()
+    .setInputFiles([testFile("a.bin", 1000)]);
+  await expect(page.getByTestId("share-link")).toBeInViewport({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "It takes two" })).toHaveCount(0);
 });

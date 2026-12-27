@@ -1,5 +1,5 @@
 import { isFinished, type SendFile } from "@twocan/engine";
-import { Check, Copy, Info, Share2, Users } from "lucide-react";
+import { Check, Copy, Share2, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,8 +23,11 @@ let nextKey = 0;
 const rowsOf = (entries: readonly Entry[]): FileRow[] =>
   entries.map((e) => ({ key: e.key, name: e.path, size: e.file.size, mime: e.file.type }));
 
+/** What the landing page's toucan should be doing about this transfer. */
+export type SendMood = "idle" | "reach" | "holding" | "away" | "done";
+
 /** The whole send side: pick files, share, verify, transfer, done. */
-export function SendFlow() {
+export function SendFlow({ onMood }: { onMood: (mood: SendMood) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [controller, setController] = useState<SendController | null>(null);
   const entriesRef = useRef(entries);
@@ -63,17 +66,32 @@ export function SendFlow() {
     if (next.length === 0) reset();
   };
 
+  const session = state.kind === "active" ? state.session : null;
+  const empty = entries.length === 0;
+  useEffect(() => {
+    if (!session) {
+      onMood(dragging ? "reach" : empty ? "idle" : "holding");
+      return;
+    }
+    const follow = () => {
+      const { kind } = session.store.phase;
+      onMood(kind === "transferring" ? "away" : kind === "completed" ? "done" : "holding");
+    };
+    follow();
+    return session.store.subscribe(follow);
+  }, [session, dragging, empty, onMood]);
+
   const rows = rowsOf(entries);
   const total = entries.reduce((n, e) => n + e.file.size, 0);
 
   return (
     <>
       <DropOverlay visible={dragging} />
-      <Card className="p-2" data-testid="send-card" data-state={controller ? state.kind : "empty"}>
+      <Card data-testid="send-card" data-state={controller ? state.kind : "empty"}>
         {entries.length === 0 ? (
           <DropZone onFiles={add} />
         ) : (
-          <div className="space-y-5 p-4">
+          <div className="space-y-6 px-5 pt-9 pb-7 sm:px-8">
             <Body
               state={state}
               rows={rows}
@@ -83,14 +101,6 @@ export function SendFlow() {
               onReset={reset}
               onCancel={() => controller?.cancel()}
             />
-          </div>
-        )}
-        {entries.length === 0 && (
-          <div className="flex items-center justify-center gap-2 px-3 py-3">
-            <p className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-              <Info className="size-3.5" aria-hidden="true" />
-              {copy.home.keepOpen}
-            </p>
           </div>
         )}
       </Card>
@@ -163,7 +173,7 @@ function Selection({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <p className="font-medium text-sm" data-testid="selection-total">
+        <p className="font-semibold" data-testid="selection-total">
           {copy.files.total(plural(rows.length, "file", "files"), formatBytes(total))}
         </p>
         {onRemove && <AddMoreButton onFiles={onAdd} />}
@@ -201,60 +211,65 @@ function ShareCard({
     typeof navigator.share === "function" && navigator.canShare?.({ url: share.link }) !== false;
 
   return (
-    <div className="space-y-4" data-testid="share">
-      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-        <div className="space-y-3">
-          <p className="font-medium text-sm">{copy.share.title}</p>
-          <div className="flex gap-2">
-            <input
-              readOnly
-              value={share.link}
-              aria-label={copy.share.title}
-              data-testid="share-link"
-              onFocus={(e) => e.currentTarget.select()}
-              className="min-w-0 flex-1 rounded-lg border bg-muted/40 px-3 font-mono text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            />
-            <Button variant="secondary" size="md" onClick={copyLink} aria-live="polite">
-              {copied ? <Check /> : <Copy />}
-              {copied ? copy.share.copied : copy.share.copy}
+    <div className="animate-arrive space-y-5" data-testid="share">
+      <div>
+        <h2 className="font-bold text-2xl tracking-[-0.02em]">{copy.share.title}</h2>
+        <input
+          readOnly
+          value={share.link}
+          aria-label={copy.share.title}
+          data-testid="share-link"
+          onFocus={(e) => e.currentTarget.select()}
+          className="mt-3 h-11 w-full rounded-xl border border-input bg-muted px-3.5 font-mono text-sm"
+        />
+        <div className="mt-2.5 flex gap-2.5">
+          <Button size="lg" className="flex-1" onClick={copyLink} aria-live="polite">
+            {copied ? <Check /> : <Copy />}
+            {copied ? copy.share.copied : copy.share.copy}
+          </Button>
+          {canShare && (
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={() =>
+                void navigator
+                  .share({ text: copy.share.shareText, url: share.link })
+                  .catch(() => {})
+              }
+            >
+              <Share2 />
+              {copy.share.shareSheet}
             </Button>
-            {canShare && (
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label={copy.share.shareSheet}
-                title={copy.share.shareSheet}
-                onClick={() =>
-                  void navigator
-                    .share({ text: copy.share.shareText, url: share.link })
-                    .catch(() => {})
-                }
-              >
-                <Share2 />
-              </Button>
-            )}
-          </div>
-          <p className="text-muted-foreground text-xs">{copy.share.or}</p>
-          <p className="font-mono font-semibold text-xl tracking-tight" data-testid="share-code">
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-5 border-t pt-5">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">{copy.share.or}</p>
+          <p
+            className="mt-1.5 break-words font-mono font-semibold text-[1.35rem] leading-tight tracking-tight"
+            data-testid="share-code"
+          >
             {share.code}
           </p>
-          <p className="text-muted-foreground text-xs">
-            {copy.share.codeHint} <span className="font-mono">{location.host}/receive</span>
+          <p className="mt-2 text-muted-foreground text-sm">
+            {copy.share.codeHint} <span className="break-all">{location.host}/receive</span>
           </p>
         </div>
-        <div className="flex flex-col items-center gap-1.5">
-          <QrCode value={share.link} label={copy.share.scan} className="size-32" />
-          <span className="text-[11px] text-muted-foreground">{copy.share.scan}</span>
-        </div>
+        <QrCode
+          value={share.link}
+          label={copy.share.scan}
+          className="size-32 shrink-0 max-[420px]:size-24"
+        />
       </div>
 
       {state.kind === "waiting" && state.wrongCodes > 0 && (
-        <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm" role="alert">
+        <p className="rounded-xl bg-warning/10 px-4 py-3 text-sm" role="alert">
           {copy.share.wrongCode(state.wrongCodes)}
         </p>
       )}
       {state.kind === "waiting" && state.intruders > 0 && (
-        <p className="inline-flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+        <p className="flex items-center gap-2 rounded-xl bg-muted px-4 py-3 text-sm">
           <Users className="size-4" aria-hidden="true" />
           {copy.share.intruder}
         </p>
@@ -274,7 +289,7 @@ function ShareCard({
         </Button>
       </div>
       {state.kind === "waiting" && (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-sm">
           {copy.share.canStillEdit} {copy.share.expires(expires)}
         </p>
       )}
@@ -299,7 +314,15 @@ function ActiveSend({
   const relayed = state.connection.startsWith("relay");
 
   if (phase.kind === "completed")
-    return <DonePanel store={state.session.store} rows={rows} side="sender" onAgain={onReset} />;
+    return (
+      <DonePanel
+        store={state.session.store}
+        rows={rows}
+        side="sender"
+        relayed={relayed}
+        onAgain={onReset}
+      />
+    );
   if (phase.kind === "declined")
     return <ErrorPanel code="E_DECLINED" onRetry={onReset} retryLabel={copy.actions.home} />;
   if (phase.kind === "cancelled") return <ErrorPanel code="E_CANCELLED" onRetry={onReset} />;
@@ -315,11 +338,13 @@ function ActiveSend({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex min-h-6 items-center justify-between pr-6">
         <ConnectionBadge connection={state.connection} />
-        <span className="font-mono text-[11px] text-muted-foreground" title={copy.verify.title}>
-          {state.sas.map((s) => s.emoji).join(" ")}
-        </span>
+        {phase.kind === "transferring" && (
+          <span className="text-base" title={copy.verify.title}>
+            {state.sas.map((s) => s.emoji).join(" ")}
+          </span>
+        )}
       </div>
       {relayed && <RelayNotice relay={state.share.relay} />}
       {phase.kind === "offered" || phase.kind === "connecting" ? (
@@ -333,7 +358,13 @@ function ActiveSend({
           <Status>{copy.share.waitingAccept}</Status>
         </>
       ) : (
-        <ProgressPanel store={state.session.store} rows={rows} side="sender" onCancel={onCancel} />
+        <ProgressPanel
+          store={state.session.store}
+          rows={rows}
+          side="sender"
+          relayed={relayed}
+          onCancel={onCancel}
+        />
       )}
     </div>
   );

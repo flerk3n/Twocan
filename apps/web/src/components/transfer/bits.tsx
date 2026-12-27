@@ -1,6 +1,6 @@
 import type { SasEmoji } from "@twocan/crypto";
 import type { ConnectionType } from "@twocan/protocol";
-import { ArrowLeftRight, Loader2, Radio } from "lucide-react";
+import { ArrowLeftRight, Loader2, Radio, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { copy } from "@/copy";
 import { cn } from "@/lib/utils";
@@ -8,20 +8,23 @@ import { cn } from "@/lib/utils";
 /** The 4-emoji verification code, large enough to compare over a call. */
 export function SasCode({ sas }: { sas: readonly SasEmoji[] }) {
   return (
-    <div className="rounded-xl border bg-muted/40 p-4" data-testid="sas">
-      <p className="font-medium text-sm">{copy.verify.title}</p>
-      <ul className="mt-3 grid grid-cols-4 gap-2" aria-label={sas.map((s) => s.name).join(", ")}>
+    <div className="animate-arrive rounded-2xl bg-cobalt-soft px-4 py-3.5" data-testid="sas">
+      <p className="flex items-center gap-2 font-semibold text-sm">
+        <ShieldCheck className="size-[18px] shrink-0 text-cobalt" aria-hidden="true" />
+        {copy.verify.title}
+      </p>
+      <ul className="mt-2.5 grid grid-cols-4 gap-2" aria-label={sas.map((s) => s.name).join(", ")}>
         {sas.map((s, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: always 4 fixed positions; the same emoji may repeat
-          <li key={i} className="flex flex-col items-center gap-1 rounded-lg bg-card py-2">
-            <span className="text-3xl leading-none" aria-hidden="true">
+          <li key={i} className="flex min-w-0 flex-col items-center gap-1.5">
+            <span className="text-[2rem] leading-none" aria-hidden="true">
               {s.emoji}
             </span>
-            <span className="text-[11px] text-muted-foreground">{s.name}</span>
+            <span className="text-center text-xs">{s.name}</span>
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-muted-foreground text-xs">{copy.verify.hint}</p>
+      <p className="mt-2.5 text-pretty text-sm">{copy.verify.hint}</p>
     </div>
   );
 }
@@ -34,14 +37,14 @@ export function ConnectionBadge({ connection }: { connection: ConnectionType }) 
       data-testid="connection"
       data-connection={connection}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-medium text-xs",
-        relayed ? "border-warning/40 text-warning" : "border-success/40 text-success",
+        "inline-flex items-center gap-1.5 font-semibold text-sm",
+        relayed ? "text-warning" : "text-success",
       )}
     >
       {relayed ? (
-        <Radio className="size-3.5" aria-hidden="true" />
+        <Radio className="size-4" aria-hidden="true" />
       ) : (
-        <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+        <ArrowLeftRight className="size-4" aria-hidden="true" />
       )}
       {relayed ? copy.connection.relay : copy.connection.direct}
     </span>
@@ -51,8 +54,11 @@ export function ConnectionBadge({ connection }: { connection: ConnectionType }) 
 /** A status line with a spinner, announced to screen readers. */
 export function Status({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="inline-flex items-center gap-2 text-muted-foreground text-sm">
-      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+    <p role="status" className="inline-flex items-center gap-2 font-medium text-sm">
+      <Loader2
+        className="size-4 animate-spin text-primary motion-reduce:animate-none"
+        aria-hidden="true"
+      />
       {children}
     </p>
   );

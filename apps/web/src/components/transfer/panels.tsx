@@ -1,26 +1,24 @@
 import type { TransferStore } from "@twocan/engine";
 import type { ErrorCode, RelayStatus } from "@twocan/protocol";
 import { AlertTriangle, CheckCircle2, ChevronDown, Radio } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { copy, errorCopy } from "@/copy";
 import { useTransferSnapshot } from "@/hooks/use-observable";
+import { useTabTitle } from "@/hooks/use-tab-title";
 import { formatBytes, formatDuration, formatSpeed, percent, plural } from "@/lib/format";
-import { ProgressBar, Sparkline } from "./bits";
+import { ProgressBar } from "./bits";
 import { FileList, type FileRow } from "./file-list";
+import { FlightPath } from "./flight-path";
 
 /** Shown only when the connection is relayed: what a relay is, the limit and the meter. */
 export function RelayNotice({ relay, blocked }: { relay: RelayStatus; blocked?: boolean }) {
   return (
     <div
-      className={
-        blocked
-          ? "rounded-xl border border-danger/30 bg-danger/5 p-4"
-          : "rounded-xl border border-warning/30 bg-warning/5 p-4"
-      }
+      className={blocked ? "rounded-2xl bg-danger/10 p-5" : "rounded-2xl bg-warning/10 p-5"}
       data-testid="relay-notice"
     >
-      <p className="flex items-center gap-2 font-medium text-sm">
+      <p className="flex items-center gap-2 font-semibold">
         <Radio className="size-4 text-warning" aria-hidden="true" />
         {copy.relay.title}
       </p>
@@ -42,52 +40,42 @@ export function ProgressPanel({
   store,
   rows,
   side,
+  relayed,
   onCancel,
 }: {
   store: TransferStore;
   rows: readonly FileRow[];
   side: "sender" | "receiver";
+  relayed: boolean;
   onCancel: () => void;
 }) {
   const s = useTransferSnapshot(store);
-  const [samples, setSamples] = useState<number[]>([]);
-  const lastSpeed = useRef(-1);
-  useEffect(() => {
-    if (s.speed === lastSpeed.current) return;
-    lastSpeed.current = s.speed;
-    setSamples((prev) => [...prev.slice(-59), s.speed]);
-  }, [s.speed]);
-
   const pct = percent(s.doneBytes, s.selectedBytes);
   const label = side === "sender" ? copy.progress.sending : copy.progress.receiving;
+  const t = copy.progress;
+  useTabTitle(t.tab(Math.floor(pct), label.toLowerCase()));
+  const facts = [
+    [t.speed, formatSpeed(s.speed)],
+    [t.eta, formatDuration(s.etaMs)],
+    [label, t.of(formatBytes(s.doneBytes), formatBytes(s.selectedBytes))],
+  ] as const;
   return (
-    <div className="space-y-5" data-testid="progress">
+    <div className="animate-arrive space-y-6" data-testid="progress">
       <div>
-        <div className="flex items-baseline justify-between">
-          <p className="font-medium">{label}</p>
-          <p className="font-mono text-muted-foreground text-sm tabular-nums">{Math.floor(pct)}%</p>
-        </div>
-        <div className="mt-2">
-          <ProgressBar value={pct} label={label} />
-        </div>
-        <p className="mt-2 font-mono text-muted-foreground text-xs tabular-nums">
-          {copy.progress.of(formatBytes(s.doneBytes), formatBytes(s.selectedBytes))}
-        </p>
+        <h2 className="sr-only">{label}</h2>
+        <FlightPath value={pct} label={label} relayed={relayed} side={side} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl border p-3">
-          <p className="text-muted-foreground text-xs">{copy.progress.speed}</p>
-          <p className="mt-1 font-mono font-semibold tabular-nums">{formatSpeed(s.speed)}</p>
-        </div>
-        <div className="rounded-xl border p-3">
-          <p className="text-muted-foreground text-xs">{copy.progress.eta}</p>
-          <p className="mt-1 font-mono font-semibold tabular-nums">{formatDuration(s.etaMs)}</p>
-        </div>
-      </div>
-      <Sparkline samples={samples} />
+      <dl className="flex flex-wrap justify-between gap-x-6 gap-y-3">
+        {facts.map(([term, value]) => (
+          <div key={term}>
+            <dt className="text-muted-foreground text-sm">{term}</dt>
+            <dd className="mt-0.5 font-semibold text-lg tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
       <FileList rows={rows} stateOf={(i) => store.fileState(i)} />
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-muted-foreground text-xs">{copy.progress.keepOpen}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground text-sm">{copy.progress.keepOpen}</p>
         <Button variant="secondary" size="sm" onClick={onCancel}>
           {copy.progress.cancel}
         </Button>
@@ -101,6 +89,7 @@ export function DonePanel({
   store,
   rows,
   side,
+  relayed,
   onAgain,
   title,
   children,
@@ -108,6 +97,7 @@ export function DonePanel({
   store: TransferStore;
   rows: readonly FileRow[];
   side: "sender" | "receiver";
+  relayed: boolean;
   onAgain: () => void;
   title?: string;
   children?: ReactNode;
@@ -116,29 +106,31 @@ export function DonePanel({
   const [open, setOpen] = useState(false);
   const failed = s.filesFailed;
   return (
-    <div className="space-y-5 text-center" data-testid="done" data-failed={failed}>
-      <div
-        className={
-          failed === 0
-            ? "mx-auto grid size-14 place-items-center rounded-2xl bg-success/15 text-success ring-1 ring-success/25"
-            : "mx-auto grid size-14 place-items-center rounded-2xl bg-warning/15 text-warning ring-1 ring-warning/25"
-        }
-      >
-        {failed === 0 ? (
-          <CheckCircle2 className="size-7" aria-hidden="true" />
-        ) : (
-          <AlertTriangle className="size-7" aria-hidden="true" />
-        )}
-      </div>
+    <div className="animate-arrive space-y-6" data-testid="done" data-failed={failed}>
       <div>
-        <h2 className="font-semibold text-xl tracking-tight">
+        {failed === 0 ? (
+          <div aria-hidden="true" className="mb-3">
+            <FlightPath
+              value={100}
+              label={side === "sender" ? copy.done.sent : copy.done.received}
+              relayed={relayed}
+              side={side}
+            />
+          </div>
+        ) : (
+          <AlertTriangle className="mb-3 size-9 text-warning" aria-hidden="true" />
+        )}
+        <h2 className="font-bold text-4xl leading-none tracking-[-0.02em]">
           {title ?? (side === "sender" ? copy.done.sent : copy.done.received)}
         </h2>
-        <p className="mt-1 text-muted-foreground text-sm">
+        <p className="mt-3 text-lg">
           {copy.done.summary(plural(s.filesDone, "file", "files"), formatBytes(s.doneBytes))}
         </p>
         {failed === 0 ? (
-          <p className="mt-1 text-muted-foreground text-xs">{copy.done.verified}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-success">
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+            {copy.done.verified}
+          </p>
         ) : (
           <p className="mt-2 text-danger text-sm">
             {copy.done.someFailed(plural(failed, "file", "files"))}
@@ -146,10 +138,7 @@ export function DonePanel({
         )}
       </div>
       {failed > 0 && (
-        <ul
-          className="space-y-1 rounded-xl border border-danger/20 bg-danger/5 p-3 text-left text-sm"
-          data-testid="failed-files"
-        >
+        <ul className="space-y-1 rounded-2xl bg-danger/10 p-4 text-sm" data-testid="failed-files">
           {rows.map((r, i) => {
             const st = store.fileState(i);
             if (st.kind !== "failed") return null;
@@ -169,7 +158,7 @@ export function DonePanel({
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="inline-flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground"
+          className="inline-flex cursor-pointer items-center gap-1 py-2 text-muted-foreground text-sm hover:text-foreground"
           aria-expanded={open}
         >
           <ChevronDown className={open ? "size-3.5 rotate-180" : "size-3.5"} aria-hidden="true" />
@@ -177,7 +166,7 @@ export function DonePanel({
         </button>
         {open && (
           <ul
-            className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded-xl border p-3 font-mono text-[11px]"
+            className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded-2xl bg-muted p-4 font-mono text-xs"
             data-testid="hashes"
           >
             {rows.map((r, i) => {
@@ -194,7 +183,7 @@ export function DonePanel({
           </ul>
         )}
       </div>
-      <Button onClick={onAgain}>
+      <Button size="lg" onClick={onAgain}>
         {side === "sender" ? copy.done.again : copy.done.receiveAgain}
       </Button>
     </div>
@@ -212,17 +201,15 @@ export function ErrorPanel({
 }) {
   const e = errorCopy[code];
   return (
-    <div className="space-y-4 text-center" role="alert" data-testid="error" data-code={code}>
-      <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-danger/10 text-danger ring-1 ring-danger/20">
-        <AlertTriangle className="size-6" aria-hidden="true" />
-      </div>
+    <div className="animate-arrive space-y-6" role="alert" data-testid="error" data-code={code}>
       <div>
-        <h2 className="font-semibold text-lg tracking-tight">{e.title}</h2>
-        <p className="mx-auto mt-1 max-w-sm text-muted-foreground text-sm leading-relaxed">
-          {e.body}
-        </p>
+        <AlertTriangle className="mb-3 size-9 text-danger" aria-hidden="true" />
+        <h2 className="font-bold text-3xl leading-tight tracking-[-0.02em]">{e.title}</h2>
+        <p className="mt-2 max-w-md text-muted-foreground leading-relaxed">{e.body}</p>
       </div>
-      <Button onClick={onRetry}>{retryLabel ?? copy.actions.home}</Button>
+      <Button size="lg" onClick={onRetry}>
+        {retryLabel ?? copy.actions.home}
+      </Button>
     </div>
   );
 }

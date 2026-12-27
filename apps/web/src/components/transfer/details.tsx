@@ -20,7 +20,7 @@ export function DetailsPanel({ diagnostics }: { diagnostics: Diagnostics }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground"
+        className="inline-flex cursor-pointer items-center gap-1 py-2 text-muted-foreground text-sm hover:text-foreground"
         aria-expanded={open}
         data-testid="details-toggle"
       >
@@ -28,7 +28,7 @@ export function DetailsPanel({ diagnostics }: { diagnostics: Diagnostics }) {
         {t.toggle}
       </button>
       {open && (
-        <div className="mt-3 space-y-4 rounded-xl border p-4 text-xs" data-testid="details-body">
+        <div className="mt-2 space-y-5 rounded-2xl bg-muted p-4 text-xs" data-testid="details-body">
           {view ? <Readout view={view} /> : <p className="text-muted-foreground">{t.collecting}</p>}
           <CopyReport diagnostics={diagnostics} />
         </div>
@@ -160,7 +160,7 @@ function Row({
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-mono tabular-nums" data-testid={id ? `details-${id}` : undefined}>
         {value}
-        {note && <span className="block font-sans text-[11px] text-muted-foreground">{note}</span>}
+        {note && <span className="block font-sans text-xs text-muted-foreground">{note}</span>}
       </dd>
     </div>
   );
@@ -170,7 +170,7 @@ function Chart({ label, samples }: { label: string; samples: readonly number[] }
   if (samples.length < 2) return null;
   return (
     <div className="pt-2">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <Sparkline samples={samples.slice(-120)} />
     </div>
   );
@@ -189,7 +189,7 @@ function CopyReport({ diagnostics }: { diagnostics: Diagnostics }) {
   };
   return (
     <div className="flex items-center justify-between gap-3 border-t pt-3">
-      <p className="text-[11px] text-muted-foreground">{t.copyHint}</p>
+      <p className="text-xs text-muted-foreground">{t.copyHint}</p>
       <Button variant="secondary" size="sm" onClick={onCopy} data-testid="details-copy">
         {copied ? (
           <Check className="size-3.5" aria-hidden="true" />

@@ -42,7 +42,7 @@ function StateIcon({ state, size }: { state?: FileState; size: number }) {
       return <XCircle className="size-4 text-danger" aria-label="Failed" />;
     case "active":
       return (
-        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+        <span className="font-mono font-semibold text-primary-foreground text-xs tabular-nums dark:text-primary">
           {Math.floor(percent(state.bytes, size))}%
         </span>
       );
@@ -70,14 +70,14 @@ export function FileList({
   const shown = rows.slice(0, MAX_ROWS);
   return (
     <ul
-      className={cn("max-h-72 divide-y overflow-y-auto rounded-xl border", className)}
+      className={cn("max-h-60 divide-y overflow-y-auto rounded-2xl bg-muted px-1", className)}
       data-testid="file-list"
     >
       {shown.map((r, i) => {
         const Icon = iconFor(r.mime, r.name);
         const state = stateOf?.(i);
         return (
-          <li key={r.key} className="flex items-center gap-3 px-3 py-2.5">
+          <li key={r.key} className="flex min-h-12 items-center gap-3 px-3 py-1.5">
             <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span
               className={cn(
@@ -97,9 +97,9 @@ export function FileList({
                 type="button"
                 onClick={() => onRemove(r.key)}
                 aria-label={copy.files.remove(r.name)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="-mr-2 grid size-9 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <X className="size-3.5" />
+                <X className="size-4" />
               </button>
             )}
           </li>

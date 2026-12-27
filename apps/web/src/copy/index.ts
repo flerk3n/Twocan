@@ -3,23 +3,102 @@ export { type ErrorCopy, errorCopy } from "./errors.ts";
 /** All user-facing text. Kept in one place so translations can be added later. */
 export const copy = {
   brand: "Twocan",
-  nav: { source: "View source on GitHub" },
+  nav: { source: "View source on GitHub", receive: "Receive files" },
   theme: {
     system: "Theme: system. Switch to light",
     light: "Theme: light. Switch to dark",
     dark: "Theme: dark. Switch to system",
   },
   home: {
-    eyebrow: "Peer-to-peer · End-to-end encrypted",
     title: "Drop files. Share a link.",
-    titleAccent: "They download straight from you.",
-    lede: "Files go from your browser to theirs. Nothing is uploaded, nothing is stored, and there's no size limit or account.",
+    lede: "They download straight from your browser to theirs. No upload, no account, no size limit.",
     dropTitle: "Drop files anywhere",
-    dropHint: "Any size, any type. Folders work too.",
+    dropHint: "Any type, any size. Or paste them.",
     choose: "Choose files",
-    receive: "Have a code? Receive files",
-    keepOpen: "Both of you keep the tab open while files move.",
-    dropOverlay: "Drop to add files",
+    haveCode: "Did someone give you a code?",
+    receive: "Receive files",
+    dropOverlay: "Let go to add them",
+    sceneAlt:
+      "A toucan holds a page in its bill. As you scroll, it carries the page across the hills to a second toucan.",
+  },
+  trip: [
+    {
+      title: "It leaves from your browser",
+      body: "There's no upload to sit through first. The moment they accept, your files are on their way.",
+    },
+    {
+      title: "Sealed before takeoff",
+      body: "Your browser encrypts every piece before it leaves. The keys are made on your two devices, and our servers never see them.",
+    },
+    {
+      title: "It doesn't stop at a server",
+      body: "Nothing is stored along the way, so there's no copy to leak, expire or clean up. If your networks block a direct path, a relay passes the sealed data along without being able to read it.",
+    },
+    {
+      title: "It takes two",
+      body: "You at one end, them at the other. Keep both tabs open until it lands, and that's the whole trick.",
+    },
+  ],
+  wait: {
+    title: "Nobody waits twice",
+    body: "With an upload service, they can't start until you've finished. Here both happen at once.",
+    size: "How much are you sending?",
+    speed: "How fast is your upload?",
+    speedValue: (mbps: number) => `${mbps} Mbps`,
+    service: "Upload, then download",
+    direct: "Twocan",
+    uploading: "You upload",
+    downloading: "They download",
+    both: "Both at once",
+    note: (mbps: number) =>
+      `This is arithmetic, not a benchmark. It assumes a direct connection, a ${mbps} Mbps download at their end, and that they start the second your upload finishes.`,
+  },
+  privacy: {
+    title: "What our servers see",
+    body: "A small server introduces your two browsers, then steps aside.",
+    seesTitle: "It can see",
+    sees: [
+      "That a link was opened, and when",
+      "The IP addresses connecting, which are never logged in full",
+      "Roughly how big a transfer was and whether it finished",
+    ],
+    neverTitle: "It never sees",
+    never: [
+      "Your files",
+      "Their names",
+      "Your link's secret or the words in your code",
+      "The encryption keys",
+    ],
+    source: "Read the source",
+  },
+  limits: {
+    title: "Good to know",
+    rows: [
+      {
+        term: "Both tabs stay open",
+        detail: "Files come from your device, so closing either tab ends the transfer.",
+      },
+      {
+        term: "One link, one person",
+        detail:
+          "Each link works for a single receiver, and expires after 30 minutes if nobody opens it.",
+      },
+      {
+        term: "Any size in Chrome and Edge",
+        detail:
+          "On a computer they save straight to disk. Firefox, Safari and phones hold files in the browser first, so free space there is the limit.",
+      },
+      {
+        term: "5 GB through a relay",
+        detail:
+          "Some company networks, VPNs and mobile carriers block direct connections. You'll see it on screen when that happens.",
+      },
+    ],
+  },
+  closing: {
+    title: "Got something to send?",
+    send: "Send files",
+    receive: "Enter a code",
   },
   files: {
     total: (count: string, size: string) => `${count} · ${size}`,
@@ -40,9 +119,9 @@ export const copy = {
     connecting: "Connecting directly to the receiver…",
     copy: "Copy link",
     copied: "Copied",
-    or: "or tell them the code",
+    or: "Or read them this code",
     codeHint: "They type it at",
-    scan: "Scan on a phone",
+    scan: "Scan with a phone",
     expires: (time: string) => `Link works until ${time} if nobody opens it.`,
     wrongCode: (n: number) =>
       n === 1
@@ -175,6 +254,10 @@ export const copy = {
     eta: "Time left",
     keepOpen: "Keep this tab open until the transfer finishes.",
     cancel: "Cancel transfer",
+    you: "You",
+    them: "Them",
+    relay: "Relay",
+    tab: (pct: number, label: string) => `${pct}% ${label}`,
   },
   done: {
     sent: "Files sent",
@@ -197,20 +280,6 @@ export const copy = {
     home: "Back to start",
     retry: "Try again",
   },
-  features: [
-    {
-      title: "Direct",
-      body: "Files travel from device to device. No upload first, no waiting twice.",
-    },
-    {
-      title: "Private",
-      body: "Encrypted in your browser with keys our servers never see.",
-    },
-    {
-      title: "Unlimited",
-      body: "Streams straight to disk, so 5 MB and 500 GB work the same way.",
-    },
-  ],
   unsupported: {
     title: "This browser is too old for Twocan",
     body: "Twocan needs a browser that can connect directly to another browser and keep files while they arrive. Update your browser, or use a recent Chrome, Edge, Firefox or Safari.",
@@ -219,6 +288,6 @@ export const copy = {
   },
 
   footer: {
-    tagline: "Open source, MIT licensed.",
+    tagline: "Free and open source, under the MIT license.",
   },
 } as const;

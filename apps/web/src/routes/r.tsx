@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { parseLinkFragment } from "@twocan/crypto";
 import { useState } from "react";
+import { SkyPage } from "@/components/sky-page";
 import { ErrorPanel } from "@/components/transfer/panels";
 import { ReceiveFlow } from "@/components/transfer/receive-flow";
 import { Card } from "@/components/ui/card";
@@ -28,17 +29,17 @@ function ReceiveByLink() {
   const home = () => void navigate({ to: "/" });
 
   return (
-    <section className="mx-auto max-w-xl px-5 pt-14 pb-24 sm:pt-20">
+    <SkyPage>
       {caps.tier === "unsupported" ? (
         <UnsupportedBrowser missing={caps.missing} />
       ) : target ? (
         <ReceiveFlow target={target} onDone={home} />
       ) : (
-        <Card className="p-6">
+        <Card className="p-7 sm:p-9">
           <ErrorPanel code="E_ROOM_NOT_FOUND" onRetry={home} />
-          <p className="mt-3 text-center text-muted-foreground text-xs">{copy.receive.noLink}</p>
+          <p className="mt-4 text-muted-foreground text-sm">{copy.receive.noLink}</p>
         </Card>
       )}
-    </section>
+    </SkyPage>
   );
 }
