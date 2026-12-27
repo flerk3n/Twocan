@@ -11,6 +11,23 @@ const SIDES = ["left", "right", "left", "left"] as const;
 /** Loads faster than this show no loader, only the sun the scene fades in around. */
 const PATIENCE_MS = 400;
 
+const RETRY_MS = [1500, 3000, 6000, 12_000];
+
+/**
+ * Loads the 3D code, trying again if that fails. For a minute after a deploy the host can answer
+ * a brand-new file with the home page instead, and connections drop for a moment all the time.
+ */
+async function loadScene(): Promise<typeof import("@/scene/journey-scene")> {
+  for (const wait of RETRY_MS) {
+    try {
+      return await import("@/scene/journey-scene");
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return import("@/scene/journey-scene");
+}
+
 /** The visitor asked for less data, or has too little to spend 150 KB on scenery. */
 function savesData(): boolean {
   const c = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } })
@@ -60,7 +77,7 @@ export function Journey({
         return;
       }
       try {
-        const { JourneyScene } = await import("@/scene/journey-scene");
+        const { JourneyScene } = await loadScene();
         if (gone) return;
         const live = new JourneyScene(el, {
           dark: document.documentElement.classList.contains("dark"),
@@ -97,7 +114,7 @@ export function Journey({
         onScroll();
         setState("live");
       } catch {
-        // No usable WebGL, or the chunk failed to load: a still picture takes its place.
+        // No usable WebGL, or the code never arrived: a still picture takes its place.
         if (!gone) setState("fallback");
       }
     };

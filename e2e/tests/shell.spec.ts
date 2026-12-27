@@ -119,3 +119,18 @@ test("shared links have a preview, and its image exists", async ({ request }) =>
   const res = await request.get(new URL(image).pathname);
   expect(res.headers()["content-type"]).toBe("image/jpeg");
 });
+
+test("tries again when the 3D code fails to load", async ({ page }) => {
+  let requests = 0;
+  await page.route(/journey-scene/, (route) =>
+    // What the host sends for a file it does not have yet.
+    ++requests === 1
+      ? route.fulfill({ contentType: "text/html", body: "<!doctype html>" })
+      : route.continue(),
+  );
+  await page.goto("/");
+  await expect(page.getByTestId("scene")).toHaveAttribute("data-scene", /live|fallback/, {
+    timeout: 20_000,
+  });
+  expect(requests).toBeGreaterThan(1);
+});
