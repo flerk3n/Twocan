@@ -199,7 +199,7 @@ export class SealedSignaling {
   ) {
     const send = role === "sender" ? secrets.sig.s2r : secrets.sig.r2s;
     const recv = role === "sender" ? secrets.sig.r2s : secrets.sig.s2r;
-    this.cipher = new MessageCipher(send, recv, "sig");
+    this.cipher = new MessageCipher(send, recv, "sig", { gaps: true });
   }
 
   async send(message: unknown): Promise<void> {

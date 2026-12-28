@@ -43,7 +43,7 @@ Most ways to send a big file make you upload it to someone else's computer first
 | **Firefox, Safari and phones** | They hold files in the browser first, then save them, so free space there is the limit. |
 | **5 GB** when relayed | Some company networks, VPNs and mobile carriers block direct connections. The screen tells you when that happens. |
 | **One link, one person** | A link works for a single receiver and expires after 30 minutes if nobody opens it. |
-| **No resume yet** | If the connection drops, you start that transfer again. |
+| **Short drops are fine** | If you change networks or lose the connection, it reconnects and continues where it stopped, for up to two minutes. Closing or reloading a tab ends the transfer. |
 | **Files, not folders** | Zip a folder before sending it. |
 
 ## Is it safe?

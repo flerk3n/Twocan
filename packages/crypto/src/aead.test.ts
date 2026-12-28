@@ -44,6 +44,24 @@ describe("MessageCipher", () => {
     expect(new TextDecoder().decode(await r.open(m1))).toBe("one");
   });
 
+  it("skips lost messages when gaps are allowed, but never goes back", async () => {
+    const { sender, receiver } = await ciphers();
+    const s = new MessageCipher(sender.sig.s2r, sender.sig.r2s, "sig", { gaps: true });
+    const r = new MessageCipher(receiver.sig.r2s, receiver.sig.s2r, "sig", { gaps: true });
+    const [m0, m1, m2, m3] = await Promise.all(["0", "1", "2", "3"].map((t) => s.seal(utf8(t))));
+    const open = async (m: Uint8Array | undefined) =>
+      new TextDecoder().decode(await r.open(m as Uint8Array));
+    expect(await open(m0)).toBe("0");
+    expect(await open(m2)).toBe("2");
+    await expect(open(m1)).rejects.toThrow(AeadError);
+    await expect(open(m2)).rejects.toThrow(AeadError);
+    // A forged counter fails authentication and must not move the opener forward.
+    const forged = new Uint8Array(m3 as Uint8Array);
+    forged[7] = 200;
+    await expect(open(forged)).rejects.toThrow(AeadError);
+    expect(await open(m3)).toBe("3");
+  });
+
   it("does not open messages from another channel or direction", async () => {
     const { s, sender, receiver } = await ciphers();
     const sig = new MessageCipher(receiver.sig.r2s, receiver.sig.s2r, "sig");

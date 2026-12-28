@@ -1,4 +1,6 @@
+import { RESUME_WINDOW_MS } from "@twocan/protocol";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_TIMINGS } from "./room.ts";
 import { type FakeClient, testHub, token } from "./test-support.ts";
 
 async function created(env: ReturnType<typeof testHub>) {
@@ -176,6 +178,21 @@ describe("reconnects and expiry", () => {
       { t: "signal", payload: "MISSED" },
     ]);
     expect(sender.last()).toEqual({ t: "peer-back" });
+  });
+
+  it("keeps a confirmed room open for as long as clients try to resume", async () => {
+    const env = testHub();
+    const { sender, receiver, roomId, receiverToken } = await joined(env);
+    await sender.send({ t: "confirmed" });
+    receiver.disconnect();
+    env.scheduler.advance(DEFAULT_TIMINGS.graceMs + 1_000);
+    env.scheduler.advance(RESUME_WINDOW_MS - DEFAULT_TIMINGS.graceMs - 1_000);
+    const back = env.connect(`?room=${roomId}`);
+    await back.send({ t: "rejoin", roomId, token: receiverToken });
+    expect(back.inbox[0]).toMatchObject({ t: "rejoined", peerConnected: true });
+    back.disconnect();
+    env.scheduler.advance(DEFAULT_TIMINGS.resumeGraceMs + 1);
+    expect(sender.last()).toEqual({ t: "room-closed", reason: "receiver-gone" });
   });
 
   it("tells a returning sender the session id it missed", async () => {

@@ -74,7 +74,7 @@ export const errorCopy: Record<ErrorCode, ErrorCopy> = {
   },
   E_RESUME_TIMEOUT: {
     title: "Couldn't reconnect",
-    body: "The connection stayed down for over 2 minutes. Files that finished are saved.",
+    body: "The connection was down for too long. Files that finished are saved.",
   },
   E_PERMISSION_DENIED: {
     title: "Twocan needs a place to save the files",

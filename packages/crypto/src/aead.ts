@@ -45,7 +45,9 @@ async function decrypt(key: CryptoKey, counter: number, sealed: Uint8Array, aad:
 
 /**
  * Sealed messages for signaling and control: `counter (u64 BE) ‖ ciphertext ‖ tag`.
- * The opener accepts only the exact next counter, rejecting replay, reordering and gaps.
+ * The opener accepts only the exact next counter, rejecting replay, reordering and gaps. With
+ * `gaps`, it accepts any later counter: for signaling, where a message can be lost with its socket
+ * and the next attempt replaces it. Replay and reordering are still rejected.
  * Operations are serialized so counters match call order even with async WebCrypto.
  */
 export class MessageCipher {
@@ -60,6 +62,7 @@ export class MessageCipher {
     private readonly recvKey: CryptoKey,
     /** Binds messages to their channel, e.g. "sig" or "ctrl". */
     channel: string,
+    private readonly options: { gaps?: boolean } = {},
   ) {
     this.aad = utf8(`twocan/v1/${channel}`);
   }
@@ -83,14 +86,16 @@ export class MessageCipher {
       if (message.length < COUNTER_BYTES + 16) throw new AeadError("message too short");
       const prefix = message.subarray(0, COUNTER_BYTES);
       const counter = new DataView(prefix.buffer, prefix.byteOffset, COUNTER_BYTES).getBigUint64(0);
-      if (counter !== BigInt(this.recvCounter)) throw new AeadError("unexpected message counter");
+      const next = BigInt(this.recvCounter);
+      const late = this.options.gaps && counter > next && counter < BigInt(Number.MAX_SAFE_INTEGER);
+      if (counter !== next && !late) throw new AeadError("unexpected message counter");
       const pt = await decrypt(
         this.recvKey,
-        this.recvCounter,
+        Number(counter),
         message.subarray(COUNTER_BYTES),
         concat(this.aad, prefix),
       );
-      this.recvCounter++;
+      this.recvCounter = Number(counter) + 1;
       return pt;
     });
     this.recvQueue = run.catch(() => {});

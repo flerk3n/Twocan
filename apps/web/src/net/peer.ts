@@ -2,7 +2,6 @@ import {
   DATA_LOW_WATER,
   LaneBundle,
   type PeerTransport,
-  type SealedSignaling,
   type TransportHandlers,
 } from "@twocan/engine";
 import { type ConnectionType, type IceServer, TwocanError } from "@twocan/protocol";
@@ -25,11 +24,15 @@ import {
  * SDP and ICE travel sealed; the DTLS fingerprints in the SDP are thereby authenticated.
  */
 
-const peerSignalSchema = z.discriminatedUnion("t", [
+/** Which attempt a message belongs to. Left out for the first, as older versions expect. */
+const gen = z.int().min(1).max(1_000_000).optional();
+
+export const peerSignalSchema = z.discriminatedUnion("t", [
   z.strictObject({
     t: z.literal("sdp"),
     type: z.enum(["offer", "answer"]),
     sdp: z.string().max(64 * 1024),
+    gen,
   }),
   z.strictObject({
     t: z.literal("ice"),
@@ -41,6 +44,7 @@ const peerSignalSchema = z.discriminatedUnion("t", [
         usernameFragment: z.string().max(256).nullable().optional(),
       })
       .nullable(),
+    gen,
   }),
   // Extra connections for the data stream. Older versions ignore these and stay on one.
   z.strictObject({
@@ -51,9 +55,14 @@ const peerSignalSchema = z.discriminatedUnion("t", [
       .max(MAX_LANES - 1),
     type: z.enum(["offer", "answer"]),
     sdp: z.string().max(32 * 1024),
+    gen,
   }),
+  /** This side can continue a transfer over a new connection. */
+  z.strictObject({ t: z.literal("resume") }),
+  /** Receiver to sender: attempt `gen` is gone, please offer again. */
+  z.strictObject({ t: z.literal("lost"), gen: z.int().min(0).max(1_000_000) }),
 ]);
-type PeerSignal = z.infer<typeof peerSignalSchema>;
+export type PeerSignal = z.infer<typeof peerSignalSchema>;
 
 const CONNECT_TIMEOUT_MS = 30_000;
 /** Longest the NAT probe waits for STUN answers. */
@@ -74,6 +83,16 @@ export type LocalNetwork = {
   connectMs: number | null;
 };
 
+export type PeerOptions = {
+  relayOnly?: boolean;
+  /** Longest from start to open channels. */
+  timeoutMs?: number;
+  /** Called once if a working connection stays disconnected for `silentMs`. */
+  silentMs?: number;
+  onSilent?: () => void;
+};
+
+/** One WebRTC connection to the other browser, with its extra lanes. */
 export class Peer {
   readonly ready: Promise<PeerReady>;
   private readonly pc: RTCPeerConnection;
@@ -96,8 +115,8 @@ export class Peer {
   constructor(
     private readonly role: "sender" | "receiver",
     private ice: IceServer[],
-    private readonly signaling: SealedSignaling,
-    options: { relayOnly?: boolean } = {},
+    private readonly signal: (message: PeerSignal) => Promise<void>,
+    private readonly options: PeerOptions = {},
   ) {
     this.pc = new RTCPeerConnection({
       iceServers: ice as RTCIceServer[],
@@ -126,10 +145,7 @@ export class Peer {
           : null,
       });
     });
-    signaling.onMessage(
-      (m) => void this.onSignal(m),
-      () => this.close(),
-    );
+    this.watchSilence();
     this.ready = this.connect();
   }
 
@@ -276,7 +292,7 @@ export class Peer {
     }
     await withTimeout(
       Promise.all([opened(this.ctrl), opened(this.data)]),
-      CONNECT_TIMEOUT_MS,
+      this.options.timeoutMs ?? CONNECT_TIMEOUT_MS,
       () => new TwocanError("E_ICE_FAILED", "no connection between the browsers"),
       this.failedPromise(),
     );
@@ -294,13 +310,25 @@ export class Peer {
   }
 
   private async send(message: PeerSignal): Promise<void> {
-    if (!this.closed) await this.signaling.send(message);
+    if (!this.closed) await this.signal(message);
   }
 
-  private async onSignal(raw: unknown): Promise<void> {
-    const parsed = peerSignalSchema.safeParse(raw);
-    if (!parsed.success || this.closed) return;
-    const m = parsed.data;
+  private watchSilence(): void {
+    const { silentMs, onSilent } = this.options;
+    if (silentMs === undefined || !onSilent) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    this.pc.addEventListener("connectionstatechange", () => {
+      clearTimeout(timer);
+      if (this.pc.connectionState !== "disconnected") return;
+      timer = setTimeout(() => {
+        if (!this.closed && this.pc.connectionState === "disconnected") onSilent();
+      }, silentMs);
+    });
+  }
+
+  /** A message from the other side's `Peer` of the same attempt. */
+  async onSignal(m: PeerSignal): Promise<void> {
+    if (this.closed || m.t === "resume" || m.t === "lost") return;
     if (m.t === "lane") {
       await this.onLane(m).catch(() => this.dropLane(m.lane));
       return;

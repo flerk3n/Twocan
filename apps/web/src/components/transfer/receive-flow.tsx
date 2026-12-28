@@ -17,7 +17,7 @@ import {
 import { ConnectionBadge, SasCode, Status } from "./bits";
 import { DetailsPanel } from "./details";
 import { FileList, type FileRow } from "./file-list";
-import { DonePanel, ErrorPanel, ProgressPanel, RelayNotice } from "./panels";
+import { DonePanel, ErrorPanel, ProgressPanel, Reconnecting, RelayNotice } from "./panels";
 
 /** The whole receive side, from a link or a code. */
 export function ReceiveFlow({ target, onDone }: { target: ReceiveTarget; onDone: () => void }) {
@@ -144,6 +144,7 @@ function Connected({
           </span>
         )}
       </div>
+      {state.reconnecting && <Reconnecting />}
       {relayed && <RelayNotice relay={state.relay} blocked={blocked !== null} />}
       {state.kind === "active" ? (
         <ProgressPanel
@@ -151,6 +152,7 @@ function Connected({
           rows={rows}
           side="receiver"
           relayed={relayed}
+          reconnecting={state.reconnecting}
           onCancel={() => controller.cancel()}
         />
       ) : (

@@ -8,7 +8,7 @@ import {
   TwocanError,
 } from "@twocan/protocol";
 import { browserCapabilities } from "../lib/capabilities.ts";
-import { Peer } from "../net/peer.ts";
+import { Connection } from "../net/connection.ts";
 import { SignalClient } from "../net/signal-client.ts";
 import { diskSinks, pickSaveTarget } from "../storage/files.ts";
 import { ensureSpace, StagingArea, storageRoom } from "../storage/staging.ts";
@@ -31,6 +31,8 @@ export type SaveMode = "disk" | "staged";
 type Connected = {
   sas: SasEmoji[];
   connection: ConnectionType;
+  /** The connection was lost and is being set up again. */
+  reconnecting: boolean;
   relay: RelayStatus;
   session: ReceiverSession;
   offer: Offer;
@@ -52,17 +54,14 @@ export type ReceiveState =
   | ({ kind: "active" } & Connected)
   | { kind: "error"; code: ErrorCode };
 
-const ICE_REFRESH_MS = 45 * 60_000;
-
 /** Drives one receive: join → handshake → WebRTC → offer → accept → engine. */
 export class ReceiveController {
   readonly state = new Observable<ReceiveState>({ kind: "joining" });
   private client?: SignalClient;
-  private peer?: Peer;
+  private connection?: Connection;
   private link?: SignalLinkAdapter;
   private readonly pendingSignals: string[] = [];
   private failure?: (e: TwocanError) => void;
-  private refreshTimer?: ReturnType<typeof setInterval>;
   private started = 0;
   private staging?: StagingArea;
   private diagnostics?: Diagnostics;
@@ -101,7 +100,7 @@ export class ReceiveController {
       }
       this.staging = staging;
       this.started = performance.now();
-      this.state.set({ ...s, kind: "active", staging });
+      this.state.set({ ...s, ...this.path(), kind: "active", staging });
       await s.session.accept(staging.sinks());
       return;
     }
@@ -111,11 +110,11 @@ export class ReceiveController {
       target = await pickSaveTarget(s.offer.files);
     } catch {
       // Dismissed the dialog: back to the offer, nothing sent.
-      this.state.set({ ...s, kind: "offer" });
+      this.state.set({ ...s, ...this.path(), kind: "offer" });
       return;
     }
     this.started = performance.now();
-    this.state.set({ ...s, kind: "active" });
+    this.state.set({ ...s, ...this.path(), kind: "active" });
     await s.session.accept(diskSinks(target));
   }
 
@@ -137,6 +136,12 @@ export class ReceiveController {
     this.cancel();
     this.staging?.release();
     this.staging = undefined;
+  }
+
+  /** The connection may have changed while a dialog was open. */
+  private path(): { connection?: ConnectionType; reconnecting?: boolean } {
+    const s = this.state.get();
+    return "session" in s ? { connection: s.connection, reconnecting: s.reconnecting } : {};
   }
 
   private async run(): Promise<void> {
@@ -161,7 +166,7 @@ export class ReceiveController {
     let ice = joined.ice;
     this.onIce = (fresh) => {
       ice = fresh;
-      this.peer?.updateIce(fresh);
+      this.connection?.updateIce(fresh);
     };
 
     this.state.set({ kind: "verifying" });
@@ -184,8 +189,35 @@ export class ReceiveController {
     const sas = sasEmoji(result.secrets.sas);
     this.state.set({ kind: "connecting", sas });
 
-    const peer = new Peer("receiver", ice, result.signaling);
-    this.peer = peer;
+    let active: ReceiverSession | undefined;
+    let relayStatus = joined.relay;
+    this.onRelay = (status) => {
+      relayStatus = status;
+    };
+    const progress = () => {
+      const s = active?.store.getSnapshot();
+      return { done: s?.doneBytes ?? 0, left: s ? s.selectedBytes - s.doneBytes : 0 };
+    };
+    const peer = new Connection({
+      role: "receiver",
+      signaling: result.signaling,
+      client,
+      room: { roomId: joined.roomId, token: joined.token },
+      ice,
+      progress,
+      refuse: (kind) => {
+        if (!kind.startsWith("relay")) return null;
+        if (!relayStatus.available) return "E_RELAY_QUOTA";
+        return progress().left > relayStatus.transferLimit ? "E_RELAY_TOO_LARGE" : null;
+      },
+      onChange: (change) => {
+        const s = this.state.get();
+        if ("session" in s) this.state.set({ ...s, ...change });
+      },
+      onLost: (code) => active?.abort(code),
+    });
+    this.connection = peer;
+    addEventListener("pagehide", this.leave);
     const { transport, connection } = await Promise.race([peer.ready, stopped]);
     const tier = browserCapabilities().tier;
     const mode: SaveMode = tier === "full" ? "disk" : "staged";
@@ -194,6 +226,7 @@ export class ReceiveController {
       secrets: result.secrets,
       sinkKind: mode === "disk" ? "directory" : "opfs",
     });
+    active = session;
     const diagnostics = new Diagnostics();
     this.diagnostics = diagnostics;
     diagnostics.start({
@@ -219,6 +252,7 @@ export class ReceiveController {
       blocked,
       sas,
       connection,
+      reconnecting: false,
       relay,
       session,
       offer,
@@ -227,8 +261,6 @@ export class ReceiveController {
       staging: null,
       diagnostics,
     });
-    if (relayed)
-      this.refreshTimer = setInterval(() => client.send({ t: "refresh-ice" }), ICE_REFRESH_MS);
     if (blocked) session.abort(blocked);
 
     await session.done();
@@ -239,14 +271,21 @@ export class ReceiveController {
         role: "receiver",
         phase: session.store.phase,
         snapshot: session.store.getSnapshot(),
-        connection,
+        connection: this.path().connection ?? connection,
+        relayedBytes: peer.relayedBytes(),
         tier: tier === "unsupported" ? "full" : tier,
         durationMs: this.started ? performance.now() - this.started : 0,
       }),
     });
+    // Unless all is done, the sender should not wait for this side to return.
+    if (session.store.phase.kind !== "completed") this.leave();
     this.stop();
   }
 
+  /** Closing the tab, or giving up: tells the sender at once. */
+  private readonly leave = () => this.client?.send({ t: "close" });
+
+  private onRelay?: (relay: RelayStatus) => void;
   private onIce?: (ice: Extract<ServerMessage, { t: "ice" }>["ice"]) => void;
 
   private dispatch(m: ServerMessage): void {
@@ -256,6 +295,7 @@ export class ReceiveController {
         else if (this.pendingSignals.length < 64) this.pendingSignals.push(m.payload);
         return;
       case "ice":
+        this.onRelay?.(m.relay);
         this.onIce?.(m.ice);
         return;
       case "error":
@@ -267,6 +307,7 @@ export class ReceiveController {
             new TwocanError(m.reason === "expired" ? "E_ROOM_EXPIRED" : "E_PEER_LEFT"),
           );
         }
+        this.connection?.roomClosed(m.reason === "cancelled");
         return;
       case "peer-left":
         if (!("session" in this.state.get())) this.failure?.(new TwocanError("E_PEER_LEFT"));
@@ -296,12 +337,12 @@ export class ReceiveController {
   private stop(): void {
     if (this.stopped) return;
     this.stopped = true;
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    removeEventListener("pagehide", this.leave);
     this.diagnostics?.stop();
     this.link?.dispose();
-    const peer = this.peer;
-    if ("session" in this.state.get()) setTimeout(() => peer?.close(), 1000);
-    else peer?.close();
+    const connection = this.connection;
+    if ("session" in this.state.get()) setTimeout(() => connection?.close(), 1000);
+    else connection?.close();
     this.client?.close();
   }
 }

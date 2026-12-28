@@ -16,11 +16,12 @@ export function buildReport(args: {
   phase: Phase;
   snapshot: TransferSnapshot;
   connection: ConnectionType;
+  /** File bytes that went through the relay; a transfer can change paths on the way. */
+  relayedBytes: number;
   tier: "full" | "reduced";
   durationMs: number;
 }): Report {
-  const { snapshot: s, connection } = args;
-  const relayed = connection.startsWith("relay");
+  const { snapshot: s, connection, relayedBytes } = args;
   const outcome =
     args.phase.kind === "completed"
       ? "completed"
@@ -40,7 +41,7 @@ export function buildReport(args: {
     speedBand: toBand(speed, SPEED_BAND_EDGES),
     durationBand: toBand(args.durationMs, DURATION_BAND_EDGES),
     filesBand: toBand(s.filesDone + s.filesFailed, FILES_BAND_EDGES),
-    relayedBand: relayed ? toBand(s.doneBytes, SIZE_BAND_EDGES) : 0,
-    relayedUnits: relayed ? Math.min(100_000, Math.ceil(s.doneBytes / RELAY_UNIT_BYTES)) : 0,
+    relayedBand: relayedBytes > 0 ? toBand(relayedBytes, SIZE_BAND_EDGES) : 0,
+    relayedUnits: Math.min(100_000, Math.ceil(relayedBytes / RELAY_UNIT_BYTES)),
   };
 }

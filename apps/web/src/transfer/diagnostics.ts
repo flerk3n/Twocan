@@ -1,8 +1,9 @@
 import type { ReceiverFlow, SenderFlow, SenderWait, TransferStore } from "@twocan/engine";
 import type { ConnectionType } from "@twocan/protocol";
+import type { Connection } from "../net/connection.ts";
 import type { PathStats } from "../net/path-stats.ts";
 import { connectionOf } from "../net/path-stats.ts";
-import type { LocalNetwork, Peer } from "../net/peer.ts";
+import type { LocalNetwork } from "../net/peer.ts";
 import { Observable } from "./observable.ts";
 
 /**
@@ -47,7 +48,7 @@ export type DiagView = {
 type Source = {
   role: "sender" | "receiver";
   connection: ConnectionType;
-  peer: Peer;
+  peer: Pick<Connection, "pathStats" | "localNetwork" | "laneCount">;
   store: TransferStore;
   sink: () => string | null;
   sender?: () => SenderFlow;

@@ -1,6 +1,6 @@
 import type { TransferStore } from "@twocan/engine";
 import type { ErrorCode, RelayStatus } from "@twocan/protocol";
-import { AlertTriangle, CheckCircle2, ChevronDown, Radio } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, Radio } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { copy, errorCopy } from "@/copy";
@@ -35,18 +35,36 @@ export function RelayNotice({ relay, blocked }: { relay: RelayStatus; blocked?: 
   );
 }
 
+/** Shown while a lost connection is being set up again. */
+export function Reconnecting() {
+  return (
+    <div role="status" className="rounded-2xl bg-warning/10 p-5" data-testid="reconnecting">
+      <p className="flex items-center gap-2 font-semibold">
+        <Loader2
+          className="size-4 animate-spin text-warning motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        {copy.progress.reconnecting}
+      </p>
+      <p className="mt-1 text-muted-foreground text-sm">{copy.progress.reconnectingHint}</p>
+    </div>
+  );
+}
+
 /** Live progress for either side. */
 export function ProgressPanel({
   store,
   rows,
   side,
   relayed,
+  reconnecting,
   onCancel,
 }: {
   store: TransferStore;
   rows: readonly FileRow[];
   side: "sender" | "receiver";
   relayed: boolean;
+  reconnecting: boolean;
   onCancel: () => void;
 }) {
   const s = useTransferSnapshot(store);
@@ -55,8 +73,8 @@ export function ProgressPanel({
   const t = copy.progress;
   useTabTitle(t.tab(Math.floor(pct), label.toLowerCase()));
   const facts = [
-    [t.speed, formatSpeed(s.speed)],
-    [t.eta, formatDuration(s.etaMs)],
+    [t.speed, formatSpeed(reconnecting ? 0 : s.speed)],
+    [t.eta, formatDuration(reconnecting ? null : s.etaMs)],
     [label, t.of(formatBytes(s.doneBytes), formatBytes(s.selectedBytes))],
   ] as const;
   return (

@@ -253,6 +253,8 @@ export const copy = {
     speed: "Speed",
     eta: "Time left",
     keepOpen: "Keep this tab open until the transfer finishes.",
+    reconnecting: "Connection lost. Reconnecting…",
+    reconnectingHint: "Once it's back, the transfer continues where it stopped.",
     cancel: "Cancel transfer",
     you: "You",
     them: "Them",

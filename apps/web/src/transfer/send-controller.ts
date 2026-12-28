@@ -16,7 +16,7 @@ import {
   TwocanError,
 } from "@twocan/protocol";
 import { browserCapabilities } from "../lib/capabilities.ts";
-import { Peer } from "../net/peer.ts";
+import { Connection } from "../net/connection.ts";
 import { SignalClient } from "../net/signal-client.ts";
 import { browserToken } from "./browser-token.ts";
 import { Diagnostics } from "./diagnostics.ts";
@@ -42,13 +42,15 @@ export type SendState =
       share: Share;
       sas: SasEmoji[];
       connection: ConnectionType;
+      /** The connection was lost and is being set up again. */
+      reconnecting: boolean;
       session: SenderSession;
       diagnostics: Diagnostics;
     }
   | { kind: "error"; code: ErrorCode };
 
-/** Relay credentials last 1 hour; refresh well before. */
-const ICE_REFRESH_MS = 45 * 60_000;
+/** Longest to wait, at the end, for the receiver to have the last messages. */
+const LAST_WORDS_MS = 5_000;
 
 const closedReasonCode = (reason: string): ErrorCode =>
   reason === "expired"
@@ -67,13 +69,12 @@ const closedReasonCode = (reason: string): ErrorCode =>
 export class SendController {
   readonly state = new Observable<SendState>({ kind: "creating" });
   private client?: SignalClient;
-  private peer?: Peer;
+  private connection?: Connection;
   private link?: SignalLinkAdapter;
   private readonly pendingSignals: string[] = [];
   private readonly joins: string[] = [];
   private wakeJoin?: () => void;
   private failure?: (e: TwocanError) => void;
-  private refreshTimer?: ReturnType<typeof setInterval>;
   private diagnostics?: Diagnostics;
   private stopped = false;
   private intruders = 0;
@@ -169,36 +170,73 @@ export class SendController {
     this.state.set({ kind: "connecting", share, sas });
     this.onIce = (fresh) => {
       ice = fresh;
-      this.peer?.updateIce(fresh);
+      link.updateIce(fresh);
     };
-    const peer = new Peer("sender", ice, result.signaling);
-    this.peer = peer;
-    const { transport, connection } = await Promise.race([peer.ready, stopped]);
-
     const files = this.files();
+    const total = files.reduce((n, f) => n + f.size, 0);
+    let active: SenderSession | undefined;
+    let relay = share.relay;
+    this.onRelay = (status) => {
+      relay = status;
+    };
+    const progress = () => {
+      const s = active?.store.getSnapshot();
+      return { done: s?.doneBytes ?? 0, left: s ? s.selectedBytes - s.doneBytes : total };
+    };
+    const link = new Connection({
+      role: "sender",
+      signaling: result.signaling,
+      client,
+      room: { roomId: created.roomId, token: created.token },
+      ice,
+      progress,
+      refuse: (kind) =>
+        kind.startsWith("relay") && (!relay.available || progress().left > relay.transferLimit)
+          ? "E_RELAY_TOO_LARGE"
+          : null,
+      onChange: (change) => {
+        const s = this.state.get();
+        if (s.kind === "active") this.state.set({ ...s, ...change });
+      },
+      onLost: (code) => active?.abort(code),
+    });
+    this.connection = link;
+    addEventListener("pagehide", this.leave);
+    const { transport, connection } = await Promise.race([link.ready, stopped]);
+
     const session = new SenderSession({ transport, secrets: result.secrets, files });
+    active = session;
     const diagnostics = new Diagnostics();
     this.diagnostics = diagnostics;
     diagnostics.start({
       role: "sender",
       connection,
-      peer,
+      peer: link,
       store: session.store,
       sink: () => session.peerSink ?? null,
       sender: () => session.flow(),
     });
-    this.state.set({ kind: "active", share, sas, connection, session, diagnostics });
+    this.state.set({
+      kind: "active",
+      share,
+      sas,
+      connection,
+      reconnecting: false,
+      session,
+      diagnostics,
+    });
     const started = performance.now();
     const done = session.run();
-    const total = files.reduce((n, f) => n + f.size, 0);
     // While the receiver reads the offer, so they are ready when it accepts.
-    void peer.openLanes(total);
-    if (connection.startsWith("relay")) {
-      if (!share.relay.available || total > share.relay.transferLimit)
-        session.abort("E_RELAY_TOO_LARGE");
-      this.refreshTimer = setInterval(() => client.send({ t: "refresh-ice" }), ICE_REFRESH_MS);
-    }
+    void link.openLanes();
+    if (
+      connection.startsWith("relay") &&
+      (!share.relay.available || total > share.relay.transferLimit)
+    )
+      session.abort("E_RELAY_TOO_LARGE");
     await done;
+    // A drop right at the end must not cost the receiver its last message.
+    if (session.store.phase.kind === "completed") await link.delivered(LAST_WORDS_MS);
     diagnostics.stop();
     const tier = browserCapabilities().tier;
     client.send({
@@ -207,7 +245,8 @@ export class SendController {
         role: "sender",
         phase: session.store.phase,
         snapshot: session.store.getSnapshot(),
-        connection,
+        connection: this.lastConnection(connection),
+        relayedBytes: link.relayedBytes(),
         tier: tier === "unsupported" ? "full" : tier,
         durationMs: performance.now() - started,
       }),
@@ -217,7 +256,16 @@ export class SendController {
   }
 
   private onIce?: (ice: Extract<ServerMessage, { t: "ice" }>["ice"]) => void;
+  private onRelay?: (relay: RelayStatus) => void;
   private abortHandshake?: () => void;
+
+  /** Closing the tab: tells the receiver at once, so it does not wait for this side to return. */
+  private readonly leave = () => this.client?.send({ t: "close" });
+
+  private lastConnection(first: ConnectionType): ConnectionType {
+    const s = this.state.get();
+    return s.kind === "active" ? s.connection : first;
+  }
 
   private dispatch(m: ServerMessage): void {
     switch (m.t) {
@@ -236,6 +284,7 @@ export class SendController {
         return;
       }
       case "ice":
+        this.onRelay?.(m.relay);
         this.onIce?.(m.ice);
         return;
       case "peer-left": {
@@ -246,6 +295,7 @@ export class SendController {
       case "room-closed":
         if (this.state.get().kind !== "active")
           this.failure?.(new TwocanError(closedReasonCode(m.reason)));
+        this.connection?.roomClosed(m.reason === "cancelled");
         return;
       case "error":
         if (this.state.get().kind !== "active") this.failure?.(new TwocanError(m.code));
@@ -286,14 +336,14 @@ export class SendController {
 
   private stop(): void {
     this.stopped = true;
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    removeEventListener("pagehide", this.leave);
     this.diagnostics?.stop();
     this.link?.dispose();
     const s = this.state.get();
     // Give a final cancel or error message a moment to leave before closing the channels.
-    const peer = this.peer;
-    if (s.kind === "active") setTimeout(() => peer?.close(), 1000);
-    else peer?.close();
+    const connection = this.connection;
+    if (s.kind === "active") setTimeout(() => connection?.close(), 1000);
+    else connection?.close();
     this.client?.close();
   }
 }

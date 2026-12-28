@@ -14,7 +14,7 @@ import { ConnectionBadge, SasCode, Status } from "./bits";
 import { DetailsPanel } from "./details";
 import { FileList, type FileRow } from "./file-list";
 import { AddMoreButton, DropOverlay, DropZone, useFileDrop } from "./file-picker";
-import { DonePanel, ErrorPanel, ProgressPanel, RelayNotice } from "./panels";
+import { DonePanel, ErrorPanel, ProgressPanel, Reconnecting, RelayNotice } from "./panels";
 import { QrCode } from "./qr-code";
 
 type Entry = PickedFile & { key: string };
@@ -346,6 +346,7 @@ function ActiveSend({
           </span>
         )}
       </div>
+      {state.reconnecting && <Reconnecting />}
       {relayed && <RelayNotice relay={state.share.relay} />}
       {phase.kind === "offered" || phase.kind === "connecting" ? (
         <>
@@ -363,6 +364,7 @@ function ActiveSend({
           rows={rows}
           side="sender"
           relayed={relayed}
+          reconnecting={state.reconnecting}
           onCancel={onCancel}
         />
       )}

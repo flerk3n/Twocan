@@ -14,6 +14,7 @@ export {
   type ReceiverOptions,
   ReceiverSession,
 } from "./receiver.ts";
+export { ResumableTransport } from "./resume.ts";
 export { type SenderFlow, type SenderOptions, SenderSession, type SenderWait } from "./sender.ts";
 export {
   type FileState,

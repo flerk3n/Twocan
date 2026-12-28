@@ -3,6 +3,7 @@ import {
   type ErrorCode,
   type IceServer,
   RELAY_UNIT_BYTES,
+  RESUME_WINDOW_MS,
   type RelayStatus,
   type Report,
   ROOM_ID_BYTES,
@@ -26,6 +27,8 @@ export type RoomTimings = {
   waitingTtlMs: number;
   /** A disconnected member keeps its slot this long. */
   graceMs: number;
+  /** The same once both sides have confirmed: longer than they try to resume a transfer. */
+  resumeGraceMs: number;
   /** Hard cap on a room's lifetime. */
   maxLifetimeMs: number;
   /** Failed key confirmations before the room closes. */
@@ -35,6 +38,7 @@ export type RoomTimings = {
 export const DEFAULT_TIMINGS: RoomTimings = {
   waitingTtlMs: 30 * 60_000,
   graceMs: 60_000,
+  resumeGraceMs: RESUME_WINDOW_MS + 30_000,
   maxLifetimeMs: 48 * 60 * 60_000,
   maxFailures: 3,
 };
@@ -289,13 +293,13 @@ export class Room {
       this.closeRoom("expired");
       return;
     }
-    if (s.sender.disconnectedAt !== null && now >= s.sender.disconnectedAt + t.graceMs) {
+    if (s.sender.disconnectedAt !== null && now >= s.sender.disconnectedAt + this.grace) {
       this.host.count("room.member-gone");
       this.closeRoom("sender-gone");
       return;
     }
     const r = s.receiver;
-    if (r?.disconnectedAt != null && now >= r.disconnectedAt + t.graceMs) {
+    if (r?.disconnectedAt != null && now >= r.disconnectedAt + this.grace) {
       this.host.count("room.member-gone");
       if (s.phase === "confirmed") {
         this.closeRoom("receiver-gone");
@@ -472,6 +476,10 @@ export class Room {
     this.host.close(conn, CLOSE_POLICY, code);
   }
 
+  private get grace(): number {
+    return this.state.phase === "confirmed" ? this.timings.resumeGraceMs : this.timings.graceMs;
+  }
+
   private slot(role: Role): Slot {
     return role === "sender" ? this.state.sender : (this.state.receiver as Slot);
   }
@@ -487,8 +495,8 @@ export class Room {
     const t = this.timings;
     const deadlines = [s.createdAt + t.maxLifetimeMs];
     if (s.phase === "waiting") deadlines.push(s.createdAt + t.waitingTtlMs);
-    if (s.sender.disconnectedAt !== null) deadlines.push(s.sender.disconnectedAt + t.graceMs);
-    if (s.receiver?.disconnectedAt != null) deadlines.push(s.receiver.disconnectedAt + t.graceMs);
+    if (s.sender.disconnectedAt !== null) deadlines.push(s.sender.disconnectedAt + this.grace);
+    if (s.receiver?.disconnectedAt != null) deadlines.push(s.receiver.disconnectedAt + this.grace);
     this.host.setAlarm(Math.min(...deadlines));
     this.host.persist(s);
   }
