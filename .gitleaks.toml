@@ -11,3 +11,9 @@ paths = [
   '''packages/signal-core/src/relay\.test\.ts''',
   '''apps/signal/src/server\.test\.ts''',
 ]
+
+[[allowlists]]
+description = "The same fake coturn secret, and only that value, in the relay guard tests"
+condition = "AND"
+paths = ['''packages/signal-core/src/relay-guard\.test\.ts''']
+regexes = ['''^0123456789abcdef$''']
