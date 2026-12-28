@@ -6,6 +6,8 @@
   "observability": { "enabled": true },
   // Secrets (never commit): set locally in .dev.vars, in production with `wrangler secret put`.
   //   TURN_KEY_ID, TURN_KEY_API_TOKEN, NETWORK_SALT
+  // To stop the relay before it costs money (token: only "Account Analytics: Read"):
+  //   ACCOUNT_ID, ANALYTICS_API_TOKEN
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:5173,http://localhost:4173"
   },

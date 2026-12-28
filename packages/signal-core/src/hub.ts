@@ -252,7 +252,8 @@ export class SignalHub {
         }
       },
       releaseNameplate: (n, id) => this.nameplates.release(n, id),
-      issueIce: (request) => grantIce(this.options.ice, this.relay, request, this.stunFallback),
+      issueIce: (request) =>
+        grantIce(this.options.ice, this.relay, request, this.stunFallback, this.now),
       recordRelay: (browserToken, allowanceBytes, poolBytes) => {
         void this.relay.record(browserToken, allowanceBytes, poolBytes);
       },

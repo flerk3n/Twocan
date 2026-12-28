@@ -15,6 +15,12 @@ export type Env = {
   /** Cloudflare Realtime TURN key (dashboard → Realtime → TURN). Without them: STUN only. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /**
+   * For reading real relay usage, so the server can stop the relay before it costs money. The
+   * token needs only "Account Analytics: Read". Without both, usage is what clients report.
+   */
+  ACCOUNT_ID?: string;
+  ANALYTICS_API_TOKEN?: string;
   /** Secret for daily network-hash salts, so all isolates agree. Random per isolate if unset. */
   NETWORK_SALT?: string;
 };

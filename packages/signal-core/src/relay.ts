@@ -1,7 +1,8 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { type IceServer, RELAY_MAX_TRANSFER_BYTES, type RelayStatus } from "@twocan/protocol";
-import type { IceProvider } from "./ice.ts";
+import { ICE_TTL_SECONDS, type IceProvider } from "./ice.ts";
+import { type GuardVerdict, turnUsername } from "./relay-guard.ts";
 import type { IceGrant, IceRequest } from "./room.ts";
 
 /**
@@ -17,21 +18,28 @@ export type RelayPolicy = {
   allowanceBytes: number;
   /** Largest single relayed transfer; enforced by clients first. */
   transferBytes: number;
+  /** Hard stop for one room in billed bytes: `transferBytes` plus overhead and some slack. */
+  roomBytes: number;
 };
 
 export const DEFAULT_RELAY_POLICY: RelayPolicy = {
   poolBytes: 900_000_000_000,
   allowanceBytes: 5_000_000_000,
   transferBytes: RELAY_MAX_TRANSFER_BYTES,
+  roomBytes: 7_000_000_000,
 };
 
 /** Where relay usage is counted. Async so the hosted service can keep it in a Durable Object. */
 export interface RelayLedger {
-  status(browserToken: string, relayConfigured: boolean): Promise<RelayStatus>;
+  /** `tag` is the room's credential tag, for ledgers that watch real usage per room. */
+  status(browserToken: string, relayConfigured: boolean, tag: string): Promise<RelayStatus>;
+  /**
+   * Told about every TURN credential before a client gets it. False: do not hand it out.
+   * Only ledgers that can measure and revoke need this.
+   */
+  watch?(credential: { username: string; tag: string; expiresAt: number }): Promise<boolean>;
   /** Charges `allowanceBytes` to the browser and `poolBytes` to the shared pool. */
   record(browserToken: string, allowanceBytes: number, poolBytes: number): Promise<void>;
-  /** Raises the pool count to an outside measurement (TURN analytics), never lowers it. */
-  reconcilePool(bytes: number): Promise<void>;
 }
 
 export const monthOf = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
@@ -63,6 +71,24 @@ export function relayStatus(
     transferLimit: Math.min(policy.transferBytes, allowanceLeft),
   };
 }
+
+/** Applies what the guard measured on top of a browser's own allowance. */
+export function guardedStatus(
+  policy: RelayPolicy,
+  guard: { verdict: GuardVerdict; usedBytes: number },
+  browserUsed: number,
+  relayConfigured: boolean,
+): RelayStatus {
+  // A room past its hard limit has used up what its browsers may send.
+  const used = guard.verdict === "blocked" ? policy.allowanceBytes : browserUsed;
+  const measured = guard.verdict !== "unmeasured";
+  // The guard may close the pool early, while usage is still climbing.
+  const pool = guard.verdict === "pool" ? policy.poolBytes : guard.usedBytes;
+  return relayStatus(policy, pool, used, relayConfigured && measured);
+}
+
+/** Tags credentials by room, so usage can be measured and capped per room. */
+export const roomTag = (request: Pick<IceRequest, "roomId">): string => `room:${request.roomId}`;
 
 export type LedgerState = { month: string; poolUsed: number; browsers: [string, number][] };
 
@@ -99,11 +125,6 @@ export class MemoryRelayLedger implements RelayLedger {
     this.browsers.set(key, (this.browsers.get(key) ?? 0) + allowanceBytes);
   }
 
-  async reconcilePool(bytes: number): Promise<void> {
-    this.roll();
-    this.poolUsed = Math.max(this.poolUsed, bytes);
-  }
-
   private roll(): void {
     const month = monthOf(this.now());
     if (month === this.month) return;
@@ -136,10 +157,22 @@ export async function grantIce(
   ledger: RelayLedger,
   request: IceRequest,
   stunFallback: IceServer[],
+  now: () => number = Date.now,
 ): Promise<IceGrant> {
-  const before = await ledger.status(request.browserToken, true);
+  const tag = roomTag(request);
+  const before = await ledger.status(request.browserToken, true, tag);
   if (!before.available) return { ice: stunFallback, relay: before };
   const ice = await provider.issue(request);
-  if (hasTurn(ice)) return { ice, relay: before };
-  return { ice, relay: await ledger.status(request.browserToken, false) };
+  if (!hasTurn(ice)) {
+    return { ice, relay: await ledger.status(request.browserToken, false, tag) };
+  }
+  if (ledger.watch) {
+    const username = turnUsername(ice);
+    const expiresAt = now() + ICE_TTL_SECONDS * 1000;
+    if (username === null || !(await ledger.watch({ username, tag, expiresAt }))) {
+      const relay = await ledger.status(request.browserToken, username !== null, tag);
+      return { ice: stunFallback, relay };
+    }
+  }
+  return { ice, relay: before };
 }

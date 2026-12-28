@@ -5,7 +5,12 @@ import { browserKey, grantIce, MemoryRelayLedger, relayStatus } from "./relay.ts
 import { type FakeClient, testHub, token } from "./test-support.ts";
 
 const GB = 1_000_000_000;
-const policy = { poolBytes: 900 * GB, allowanceBytes: 5 * GB, transferBytes: 5 * GB };
+const policy = {
+  poolBytes: 900 * GB,
+  allowanceBytes: 5 * GB,
+  transferBytes: 5 * GB,
+  roomBytes: 7 * GB,
+};
 const turn = coturnIceProvider({
   secret: "0123456789abcdef",
   stunUrls: ["stun:turn.test:3478"],
@@ -66,15 +71,6 @@ describe("ledger", () => {
     expect((await ledger.status("b", true)).allowanceLeft).toBe(5 * GB);
     t = Date.UTC(2027, 0, 1, 0, 1);
     expect(await ledger.status("a", true)).toMatchObject({ allowanceLeft: 5 * GB, poolUsedPct: 0 });
-  });
-
-  it("only raises the pool when reconciling with outside measurements", async () => {
-    const ledger = new MemoryRelayLedger(policy);
-    await ledger.record("a", 1 * GB, 90 * GB);
-    await ledger.reconcilePool(45 * GB);
-    expect((await ledger.status("a", true)).poolUsedPct).toBe(10);
-    await ledger.reconcilePool(450 * GB);
-    expect((await ledger.status("a", true)).poolUsedPct).toBe(50);
   });
 
   it("never stores browser tokens in the clear", () => {

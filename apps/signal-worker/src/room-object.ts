@@ -17,6 +17,7 @@ import {
   Room,
   type RoomHost,
   type RoomState,
+  roomTag,
   stunOnlyProvider,
 } from "@twocan/signal-core";
 import { type Env, H_NAMEPLATE, H_NETWORK, H_ROOM } from "./env.ts";
@@ -45,8 +46,7 @@ export class RoomObject extends DurableObject<Env> {
         ? cloudflareIceProvider({
             keyId: env.TURN_KEY_ID,
             apiToken: env.TURN_KEY_API_TOKEN,
-            // Tag credentials by room so relay usage can be read and capped per room.
-            quotaKey: (r) => `room:${r.roomId}`,
+            quotaKey: roomTag,
           })
         : stunOnlyProvider();
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));

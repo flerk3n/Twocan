@@ -94,9 +94,11 @@ Put it behind HTTPS (browsers need `wss://`). If that's a reverse proxy, also se
 | --- | --- |
 | `ALLOWED_ORIGINS` | Your website's address. Empty allows any site, so always set it in public. |
 | `TURN_URLS`, `TURN_SECRET` | Your own [coturn](https://github.com/coturn/coturn) relay. |
-| `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_API_TOKEN` | Or Cloudflare's relay instead. |
+| `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_API_TOKEN` | Or Cloudflare's relay instead. Read the note on cost below. |
 
 Without a relay, transfers work whenever a direct connection is possible.
+
+**Cost:** Cloudflare's relay is free up to 1,000 GB a month, then billed, with no spending cap. This Node server only counts what browsers report. The Cloudflare version below can measure real usage and shut the relay off in time.
 
 **Website**
 
@@ -108,7 +110,7 @@ Upload `apps/web/dist` to any static host that serves `index.html` for unknown p
 
 **All on Cloudflare**
 
-The hosted version runs on Pages, Workers and Durable Objects. `pnpm deploy:signal` and `pnpm deploy:web` publish both, and `apps/signal-worker/wrangler.jsonc` lists the secrets it can use.
+The hosted version runs on Pages, Workers and Durable Objects. `pnpm deploy:signal` and `pnpm deploy:web` publish both, and `apps/signal-worker/wrangler.jsonc` lists the secrets it can use. Set `ACCOUNT_ID` and `ANALYTICS_API_TOKEN` (a token with only *Account Analytics: Read*) and it checks the relay's real usage every 30 seconds, cuts off any room that goes far past the limit, and closes the relay before the free tier runs out. This is a strong safeguard, not a guarantee: Cloudflare's numbers arrive a few minutes late.
 
 </details>
 

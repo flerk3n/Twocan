@@ -28,6 +28,7 @@ export {
   browserKey,
   DEFAULT_RELAY_POLICY,
   grantIce,
+  guardedStatus,
   hasTurn,
   type LedgerState,
   MemoryRelayLedger,
@@ -35,8 +36,16 @@ export {
   type RelayLedger,
   type RelayPolicy,
   relayStatus,
+  roomTag,
   stunOnly,
 } from "./relay.ts";
+export {
+  cloudflareRelayMeter,
+  type GuardState,
+  type GuardStore,
+  type LiveCredential,
+  RelayGuard,
+} from "./relay-guard.ts";
 export {
   CLOSE_NORMAL,
   CLOSE_POLICY,

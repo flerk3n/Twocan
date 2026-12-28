@@ -1,3 +1,7 @@
 # Copy to .dev.vars (gitignored). Values come from Cloudflare dashboard → Realtime → TURN.
 TURN_KEY_ID=
 TURN_KEY_API_TOKEN=
+# Optional: lets the server read real relay usage and stop it before it costs money.
+# The token needs only "Account Analytics: Read".
+ACCOUNT_ID=
+ANALYTICS_API_TOKEN=
