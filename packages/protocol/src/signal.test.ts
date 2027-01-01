@@ -119,12 +119,14 @@ describe("connect intents", () => {
   it("parses create, room and code", () => {
     expect(parseConnectIntent(url(""))).toEqual({ kind: "create" });
     expect(parseConnectIntent(url(`?room=${roomId}`))).toEqual({ kind: "room", roomId });
+    expect(parseConnectIntent(url(`?rejoin=${roomId}`))).toEqual({ kind: "rejoin", roomId });
     expect(parseConnectIntent(url("?code=42"))).toEqual({ kind: "code", nameplate: 42 });
   });
 
   it("rejects anything else", () => {
     for (const q of [
       "?room=short",
+      "?rejoin=short",
       "?code=0",
       "?code=042",
       "?code=100000",

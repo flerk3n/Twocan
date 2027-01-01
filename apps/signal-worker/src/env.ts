@@ -9,6 +9,7 @@ export type Env = {
   RELAY: DurableObjectNamespace<RelayLedgerObject>;
   RL_CREATE: RateLimit;
   RL_JOIN: RateLimit;
+  RL_REJOIN: RateLimit;
   RL_CODE: RateLimit;
   /** Comma-separated origins allowed to open WebSockets. */
   ALLOWED_ORIGINS: string;

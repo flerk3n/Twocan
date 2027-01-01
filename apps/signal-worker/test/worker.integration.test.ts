@@ -112,6 +112,31 @@ describe("hosted signal worker (local workerd)", () => {
     expect(await byRoom.next()).toEqual({ t: "error", code: "E_ROOM_NOT_FOUND" });
   });
 
+  it("lets a member back in when its network has used up its joins", async () => {
+    const sender = await client();
+    sender.send({ t: "create", browserToken });
+    const created = await sender.next();
+    if (created.t !== "created") throw new Error(JSON.stringify(created));
+    let refused = false;
+    for (let i = 0; i < 40 && !refused; i++) {
+      const c = await client(`?room=${toBase64Url(new Uint8Array(12).fill(3))}`);
+      c.send({ t: "join", roomId: toBase64Url(new Uint8Array(12).fill(3)), browserToken });
+      const answer = await c.next();
+      refused = answer.t === "error" && answer.code === "E_RATE_LIMITED";
+    }
+    expect(refused).toBe(true);
+    const back = await client(`?rejoin=${created.roomId}`);
+    back.send({ t: "rejoin", roomId: created.roomId, token: created.token });
+    expect(await back.next()).toMatchObject({ t: "rejoined", roomId: created.roomId });
+    // That address is for members only.
+    const stranger = await client(`?rejoin=${created.roomId}`);
+    stranger.send({ t: "join", roomId: created.roomId, browserToken });
+    expect(await stranger.next()).toMatchObject({ t: "error" });
+    const guesser = await client(`?rejoin=${created.roomId}`);
+    guesser.send({ t: "rejoin", roomId: created.roomId, token: browserToken });
+    expect(await guesser.next()).toMatchObject({ t: "error" });
+  });
+
   it("refuses other origins", async () => {
     await expect(client("", "https://evil.example")).rejects.toThrow(/403/);
   });

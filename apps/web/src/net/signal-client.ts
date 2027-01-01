@@ -18,6 +18,7 @@ type Outgoing = ClientMessage extends infer M
 const KEEPALIVE_MS = 25_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 const REJOIN_TIMEOUT_MS = 5_000;
+const PONG_TIMEOUT_MS = 2_000;
 const MAX_RETRY_MS = 5_000;
 const MAX_UNSENT = 64;
 
@@ -42,6 +43,7 @@ export class SignalClient {
   /** Sent while there was no socket. */
   private readonly unsent: string[] = [];
   private closed = false;
+  private onPong?: () => void;
 
   private constructor(
     private ws: WebSocket,
@@ -74,6 +76,17 @@ export class SignalClient {
     return this.rejoining;
   }
 
+  /** Whether the server still answers on the current socket. */
+  async responds(): Promise<boolean> {
+    if (this.rejoining || this.ws.readyState !== WebSocket.OPEN) return false;
+    const answered = new Promise<boolean>((resolve) => {
+      this.onPong = () => resolve(true);
+      setTimeout(() => resolve(false), PONG_TIMEOUT_MS);
+    });
+    this.ws.send(PING_TEXT);
+    return answered;
+  }
+
   send(message: Outgoing): void {
     const text = JSON.stringify({ ...message, v: PROTOCOL_VERSION });
     if (this.rejoining) {
@@ -99,7 +112,7 @@ export class SignalClient {
       if (this.closed) break;
       let ws: WebSocket;
       try {
-        ws = await openSocket(`?room=${room.roomId}`, this.base, REJOIN_TIMEOUT_MS);
+        ws = await openSocket(`?rejoin=${room.roomId}`, this.base, REJOIN_TIMEOUT_MS);
       } catch {
         continue;
       }
@@ -187,6 +200,7 @@ export class SignalClient {
       this.close();
       return;
     }
+    if (parsed.t === "pong") this.onPong?.();
     if (parsed.t === "pong" || parsed.t === "rejoined") return;
     if (this.handlers.size === 0) {
       if (this.backlog.length < 256) this.backlog.push(parsed);

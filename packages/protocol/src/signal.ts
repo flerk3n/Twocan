@@ -155,6 +155,8 @@ export const SIGNAL_PATH = "/v1/ws";
 export type ConnectIntent =
   | { kind: "create" }
   | { kind: "room"; roomId: string }
+  /** A member coming back. Only `rejoin`, which needs the member's token, is accepted. */
+  | { kind: "rejoin"; roomId: string }
   | { kind: "code"; nameplate: number };
 
 export function parseConnectIntent(url: URL): ConnectIntent | null {
@@ -165,6 +167,9 @@ export function parseConnectIntent(url: URL): ConnectIntent | null {
   const room = url.searchParams.get("room");
   if (room !== null)
     return roomIdSchema.safeParse(room).success ? { kind: "room", roomId: room } : null;
+  const rejoin = url.searchParams.get("rejoin");
+  if (rejoin !== null)
+    return roomIdSchema.safeParse(rejoin).success ? { kind: "rejoin", roomId: rejoin } : null;
   const code = url.searchParams.get("code");
   if (code !== null && /^[1-9]\d{0,4}$/.test(code)) {
     const nameplate = Number(code);

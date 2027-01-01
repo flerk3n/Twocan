@@ -155,6 +155,7 @@ export class RoomObject extends DurableObject<Env> {
       (a.intent.kind === "room" &&
         (msg.t === "join" || msg.t === "rejoin") &&
         msg.roomId === a.intent.roomId) ||
+      (a.intent.kind === "rejoin" && msg.t === "rejoin" && msg.roomId === a.intent.roomId) ||
       (a.intent.kind === "code" && msg.t === "join-code" && msg.nameplate === a.intent.nameplate);
     if (!joinsHere) return this.refuse(a.conn, "E_INTERNAL");
     if (!room) return this.refuse(a.conn, "E_ROOM_NOT_FOUND");

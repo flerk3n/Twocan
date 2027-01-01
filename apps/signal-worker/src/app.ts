@@ -54,6 +54,13 @@ async function routeSocket(request: Request, env: Env, intent: ConnectIntent): P
         return refuseSocket("E_RATE_LIMITED");
       roomId = intent.roomId;
       break;
+    case "rejoin":
+      // Apart from joins: people behind one address (mobile networks, offices) must be able to
+      // continue their transfers whatever others there do. The room checks the member's token.
+      if (!(await env.RL_REJOIN.limit({ key: network })).success)
+        return refuseSocket("E_RATE_LIMITED");
+      roomId = intent.roomId;
+      break;
     case "code": {
       if (!(await env.RL_CODE.limit({ key: network })).success)
         return refuseSocket("E_RATE_LIMITED");

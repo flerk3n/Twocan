@@ -198,8 +198,9 @@ export class SignalHub {
     }
 
     if (
-      (msg.t === "join" || msg.t === "rejoin") &&
-      intent.kind === "room" &&
+      ((msg.t === "join" && intent.kind === "room") ||
+        // `room` too: clients from before `rejoin` had its own address.
+        (msg.t === "rejoin" && (intent.kind === "rejoin" || intent.kind === "room"))) &&
       msg.roomId === intent.roomId
     ) {
       if (msg.t === "join" && !this.joins.take(c.network))

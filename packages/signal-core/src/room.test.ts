@@ -171,7 +171,7 @@ describe("reconnects and expiry", () => {
     expect(sender.last()).toEqual({ t: "peer-left" });
     await sender.send({ t: "signal", payload: "MISSED" });
     env.scheduler.advance(30_000);
-    const back = env.connect(`?room=${roomId}`);
+    const back = env.connect(`?rejoin=${roomId}`);
     await back.send({ t: "rejoin", roomId, token: receiverToken });
     expect(back.inbox).toEqual([
       { t: "rejoined", roomId, sid: expect.any(String), peerConnected: true },
