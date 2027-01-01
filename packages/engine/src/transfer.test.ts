@@ -1,5 +1,5 @@
 import { CHUNK_SIZE, CREDIT_WINDOW_BYTES } from "@twocan/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ReceiverSession } from "./receiver.ts";
 import { SenderSession } from "./sender.ts";
 import {
@@ -51,6 +51,38 @@ describe("transfers", () => {
     expect(sinks.log.committed.get("a.bin")).toEqual(data);
     expect(sender.store.getSnapshot().doneBytes).toBe(data.length);
     expect(receiver.store.getSnapshot().doneBytes).toBe(data.length);
+  });
+
+  it("shows both sides that a file is being saved, until it really is", async () => {
+    const inner = memorySinks();
+    let save = () => {};
+    const slow: SinkFactory = {
+      async open(file) {
+        const sink = await inner.open(file);
+        const saved = new Promise<void>((resolve) => {
+          save = resolve;
+        });
+        return { ...sink, commit: () => saved.then(() => sink.commit()) };
+      },
+    };
+    const size = 3 * CHUNK_SIZE + 9;
+    const s = await setup([sendFile("a.bin", random(size))]);
+    await s.receiver.start();
+    await s.receiver.accept(slow);
+    for (const side of [s.sender, s.receiver]) {
+      await vi.waitFor(() => expect(side.store.getSnapshot().savingFile).toBe(0));
+      expect(side.store.fileState(0)).toEqual({ kind: "saving" });
+      expect(side.store.getSnapshot()).toMatchObject({ doneBytes: size, filesDone: 0 });
+    }
+    save();
+    await Promise.all([s.senderDone, s.receiver.done()]);
+    for (const side of [s.sender, s.receiver]) {
+      expect(side.store.getSnapshot()).toMatchObject({ savingFile: null, filesDone: 1 });
+      expect(side.store.fileState(0)).toEqual({
+        kind: "done",
+        blake3: expect.stringMatching(/^[0-9a-f]{64}$/),
+      });
+    }
   });
 
   it("handles empty files, exact chunk multiples, odd sizes and folders", async () => {

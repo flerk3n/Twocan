@@ -6,8 +6,10 @@ import { MAX_SIGNAL_MESSAGE_BYTES, SIGNAL_PATH } from "@twocan/protocol";
 import {
   cloudflareIceProvider,
   coturnIceProvider,
+  DEFAULT_LIMITS,
   type IceProvider,
   type Limits,
+  perWindow,
   type Scheduler,
   SignalHub,
   stunOnlyProvider,
@@ -79,6 +81,15 @@ export type RunningServer = {
   close(): Promise<void>;
 };
 
+function limitsFrom(config: Config): Limits {
+  const { CREATES_PER_10_MIN: creates, JOINS_PER_10_MIN: joins } = config;
+  return {
+    ...DEFAULT_LIMITS,
+    ...(creates ? { creates: perWindow(creates, 10 * 60_000) } : {}),
+    ...(joins ? { joins: perWindow(joins, 10 * 60_000) } : {}),
+  };
+}
+
 /** Starts the self-hosted signal server: HTTP routes plus the WebSocket endpoint. */
 export function startServer(
   config: Config,
@@ -95,7 +106,7 @@ export function startServer(
     scheduler,
     ice: iceProvider(config),
     metrics,
-    limits: overrides.limits,
+    limits: overrides.limits ?? limitsFrom(config),
   });
   const app = createApp({
     metrics: config.METRICS

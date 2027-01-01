@@ -1,3 +1,4 @@
+import { nextAvailableName } from "@twocan/crypto";
 import type { FileSink, FileSource, IncomingFile, SendFile, SinkFactory } from "@twocan/engine";
 
 /**
@@ -51,20 +52,60 @@ export async function pickSaveTarget(files: readonly IncomingFile[]): Promise<Sa
   return { kind: "directory", handle };
 }
 
-/** Writes straight to disk. Aborted files leave nothing behind. */
-export function diskSinks(target: SaveTarget): SinkFactory {
+/**
+ * New names for files and folders of this batch whose name is already taken in `names`. Only the
+ * outermost name matters: what is inside a folder with a new name cannot be in the way.
+ */
+export function freeNames(
+  files: readonly IncomingFile[],
+  names: Iterable<string>,
+): Map<string, string> {
+  const key = (name: string) => name.normalize("NFC").toLowerCase();
+  const onDisk = new Set<string>();
+  for (const name of names) onDisk.add(key(name));
+  const tops = new Set(files.map((f) => f.segments[0] as string));
+  const taken = new Set([...onDisk, ...[...tops].map(key)]);
+  const renamed = new Map<string, string>();
+  for (const top of tops) {
+    if (!onDisk.has(key(top))) continue;
+    const name = nextAvailableName(top, (n) => taken.has(key(n)));
+    taken.add(key(name));
+    renamed.set(top, name);
+  }
+  return renamed;
+}
+
+/**
+ * Writes straight to disk. Aborted files leave nothing behind. In a folder, nothing that is
+ * already there is replaced; the save dialog for a single file asks about that itself.
+ */
+export async function diskSinks(
+  target: SaveTarget,
+  files: readonly IncomingFile[],
+): Promise<SinkFactory> {
+  const renamed =
+    target.kind === "directory" ? freeNames(files, await listNames(target.handle)) : new Map();
   return {
     async open(file) {
       if (target.kind === "file")
         return writableSink(target.handle, { remove: () => removeHandle(target.handle) });
       let dir = target.handle;
-      const folders = file.segments.slice(0, -1);
-      for (const name of folders) dir = await dir.getDirectoryHandle(name, { create: true });
-      const name = file.segments.at(-1) as string;
+      const [top = "", ...below] = file.segments;
+      const segments = [renamed.get(top) ?? top, ...below];
+      for (const name of segments.slice(0, -1))
+        dir = await dir.getDirectoryHandle(name, { create: true });
+      const name = segments.at(-1) as string;
       const handle = await dir.getFileHandle(name, { create: true });
       return writableSink(handle, { remove: () => dir.removeEntry(name) });
     },
   };
+}
+
+async function listNames(dir: FileSystemDirectoryHandle): Promise<string[]> {
+  const names: string[] = [];
+  const { keys } = dir as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> };
+  for await (const name of keys.call(dir)) names.push(name);
+  return names;
 }
 
 /**

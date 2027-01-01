@@ -14,10 +14,12 @@ export {
 export { CpaceError, type CpaceResult, type CpaceSession, cpaceStart } from "./cpace.ts";
 export { createFileHasher, type FileHasher } from "./hash.ts";
 export {
+  type BatchSecrets,
   CPACE_AD,
   channelId,
   confirmationTag,
   type Direction,
+  deriveBatchSecrets,
   deriveSessionSecrets,
   type Role,
   recvDirection,

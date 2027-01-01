@@ -5,6 +5,7 @@
  *
  * Messages are `{ id, op, ... }`; every request gets `{ id, ok, ... }` back.
  */
+import { crc32 } from "./crc32.ts";
 import { STAGING_DIR, type StagingRequest, type StagingResponse } from "./staging-protocol.ts";
 
 type SyncHandle = {
@@ -22,7 +23,7 @@ type Dir = {
   removeEntry(name: string): Promise<void>;
 };
 
-type Open = { sync: SyncHandle; at: number; dir: Dir; name: string };
+type Open = { sync: SyncHandle; at: number; crc: number; dir: Dir; name: string };
 const open = new Map<number, Open>();
 let nextHandle = 1;
 
@@ -36,7 +37,7 @@ async function handle(req: StagingRequest): Promise<number | undefined> {
       const sync = await file.createSyncAccessHandle();
       sync.truncate(0);
       const id = nextHandle++;
-      open.set(id, { sync, at: 0, dir, name: req.name });
+      open.set(id, { sync, at: 0, crc: 0, dir, name: req.name });
       return id;
     }
     case "write": {
@@ -46,6 +47,7 @@ async function handle(req: StagingRequest): Promise<number | undefined> {
       const written = f.sync.write(bytes, { at: f.at });
       if (written !== bytes.length) throw new DOMException("short write", "QuotaExceededError");
       f.at += written;
+      f.crc = crc32(bytes, f.crc);
       return undefined;
     }
     case "close": {
@@ -54,7 +56,7 @@ async function handle(req: StagingRequest): Promise<number | undefined> {
       open.delete(req.handle);
       f.sync.flush();
       f.sync.close();
-      return undefined;
+      return f.crc;
     }
     case "abort": {
       const f = open.get(req.handle);
@@ -78,9 +80,9 @@ scope.onmessage = (e) => {
   const req = e.data;
   chain = chain.then(async () => {
     try {
-      const h = await handle(req);
+      const value = await handle(req);
       scope.postMessage(
-        h === undefined ? { id: req.id, ok: true } : { id: req.id, ok: true, handle: h },
+        value === undefined ? { id: req.id, ok: true } : { id: req.id, ok: true, value },
       );
     } catch (err) {
       const error = err as { name?: string; message?: string };

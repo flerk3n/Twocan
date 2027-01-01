@@ -34,6 +34,9 @@ export const configSchema = z
     TURN_URLS: list,
     /** Serve `/metrics` (Prometheus text). Keep it on an internal network. */
     METRICS: bool,
+    /** Rooms created and joined per network in 10 minutes. Raise them if many share one address. */
+    CREATES_PER_10_MIN: z.coerce.number().int().min(1).optional(),
+    JOINS_PER_10_MIN: z.coerce.number().int().min(1).optional(),
   })
   .transform((c) => ({
     ...c,

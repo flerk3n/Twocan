@@ -16,6 +16,8 @@ export type FileState =
   | { kind: "pending" }
   | { kind: "skipped" }
   | { kind: "active"; bytes: number }
+  /** All bytes are there; the receiver checks the hash and its browser puts the file in place. */
+  | { kind: "saving" }
   | { kind: "done"; blake3: string }
   | { kind: "failed"; code: ErrorCode };
 
@@ -33,6 +35,8 @@ export type TransferSnapshot = {
   filesDone: number;
   filesFailed: number;
   currentFile: number | null;
+  /** The file being checked and saved. This can take a while for a big one. */
+  savingFile: number | null;
   /** Bytes per second, smoothed. 0 until measured. */
   speed: number;
   /** Milliseconds left at the current speed, or null when unknown. */
@@ -72,6 +76,7 @@ export class TransferStore {
       filesDone: 0,
       filesFailed: 0,
       currentFile: null,
+      savingFile: null,
       speed: 0,
       etaMs: null,
       filesVersion: 0,
@@ -100,7 +105,7 @@ export class TransferStore {
     this.publish({
       ...this.snapshot,
       phase,
-      ...(isFinished(phase) ? { speed: 0, etaMs: null } : {}),
+      ...(isFinished(phase) ? { speed: 0, etaMs: null, savingFile: null } : {}),
     });
   }
 
@@ -134,6 +139,7 @@ export class TransferStore {
       filesDone: s.filesDone + done,
       filesFailed: s.filesFailed + failed,
       currentFile: state.kind === "active" ? idx : s.currentFile === idx ? null : s.currentFile,
+      savingFile: state.kind === "saving" ? idx : s.savingFile === idx ? null : s.savingFile,
       filesVersion: s.filesVersion + 1,
     });
   }

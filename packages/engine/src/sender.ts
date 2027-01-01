@@ -1,9 +1,9 @@
 import {
+  type BatchSecrets,
   createFileHasher,
   DataSealer,
   MessageCipher,
   randomBytes,
-  type SessionSecrets,
 } from "@twocan/crypto";
 import {
   BATCH_ID_BYTES,
@@ -50,7 +50,7 @@ export type SenderFlow = {
 
 export type SenderOptions = {
   transport: PeerTransport;
-  secrets: SessionSecrets;
+  secrets: BatchSecrets;
   files: readonly SendFile[];
   clock?: Clock;
 };
@@ -73,6 +73,8 @@ export class SenderSession {
   private readonly helloReceived = deferred<number[]>();
   private readonly decision = deferred<"all" | number[] | null>();
   private readonly acked = new Map<number, number>();
+  /** Hashes of files that are sent but not reported saved yet. */
+  private readonly sentHashes = new Map<number, string>();
   /** Flow control: bytes sent, and bytes the receiver has returned as credit. */
   private sentTotal = 0;
   private credited = 0;
@@ -202,6 +204,13 @@ export class SenderSession {
         if (!msg.ok && this.store.fileState(msg.idx).kind !== "failed") {
           this.store.setFile(msg.idx, { kind: "failed", code: msg.code ?? "E_INTERNAL" });
         }
+        if (msg.ok) {
+          const blake3 = this.sentHashes.get(msg.idx);
+          if (blake3 === undefined)
+            throw new TwocanError("E_INTEGRITY", "result for a file still being sent");
+          this.sentHashes.delete(msg.idx);
+          this.store.setFile(msg.idx, { kind: "done", blake3 });
+        }
         this.wake.notify();
         return;
       case "cancel":
@@ -232,6 +241,7 @@ export class SenderSession {
       throw new TwocanError("E_INTEGRITY", "bad ack");
     this.acked.set(idx, written);
     if (written > before) this.store.addBytes(idx, written - before);
+    if (this.sentHashes.has(idx)) this.showSaving(idx);
   }
 
   private async sendManifest(): Promise<void> {
@@ -319,8 +329,17 @@ export class SenderSession {
       this.sentTotal += length;
     }
     const blake3 = hasher.digestHex();
+    // Before the message goes out: the result can be back before `send` returns.
+    this.sentHashes.set(idx, blake3);
+    this.showSaving(idx);
     await this.control.send({ t: "file-end", idx, size: file.size, blake3 });
-    this.store.setFile(idx, { kind: "done", blake3 });
+  }
+
+  /** The receiver has every byte of a file and is now checking and saving it. */
+  private showSaving(idx: number): void {
+    if (this.results.has(idx)) return;
+    if ((this.acked.get(idx) ?? 0) === this.options.files[idx]?.size)
+      this.store.setFile(idx, { kind: "saving" });
   }
 
   /** Stops one file whose source failed, and tells the receiver to discard it. */

@@ -131,3 +131,26 @@ test("a drop while the offer is on screen does not lose the offer", async ({ bro
   expect(got["small.bin"]).toEqual({ size: file.buffer.length, sha256: sha256(file.buffer) });
   await people.close();
 });
+
+test("more can be sent after the connection dropped between batches", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const people = await twoPeople(browser);
+  for (const p of [people.sender, people.receiver]) await p.context().addInitScript(CUTTABLE);
+  const first = testFile("first.bin", 100_000, 1);
+  const second = testFile("second.bin", 3_000_000, 2);
+  const { link } = await share(people.sender, [first]);
+  await people.receiver.goto(link);
+  await acceptOffer(people.receiver);
+  await expect(people.receiver.getByTestId("may-follow")).toBeVisible({ timeout: 30_000 });
+  await cut(people.receiver);
+  const more = people.sender.getByTestId("still-there");
+  await more.getByTestId("file-input").setInputFiles([second]);
+  // Right away, while the connection is still coming back.
+  await people.sender.getByRole("button", { name: "Send 1 file" }).click();
+  await acceptOffer(people.receiver);
+  await expect(people.receiver.getByTestId("done")).toBeVisible({ timeout: 30_000 });
+  const got = await received(people.receiver);
+  expect(got["second.bin"]?.sha256).toBe(sha256(second.buffer));
+  expect(Object.keys(got).sort()).toEqual(["first.bin", "second.bin"]);
+  await people.close();
+});

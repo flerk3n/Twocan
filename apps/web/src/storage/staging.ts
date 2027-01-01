@@ -4,6 +4,7 @@ import { toBase64Url } from "@twocan/protocol";
 import { trustedScriptUrl } from "@/lib/trusted-types";
 import { STAGING_DIR, type StagingRequest, type StagingResponse } from "./staging-protocol.ts";
 import workerUrl from "./staging-worker.ts?worker&url";
+import { type ZipEntry, zip } from "./zip.ts";
 
 /**
  * Receiving in browsers without the save dialog (Firefox, Safari, Brave by default, phones):
@@ -96,7 +97,7 @@ class StagingWorker {
     });
     // Recreate the error with its name, so a full disk maps to `E_DISK_FULL`.
     if (!res.ok) throw new DOMException(res.message, res.name);
-    return res.handle;
+    return res.value;
   }
 
   terminate(): void {
@@ -114,6 +115,7 @@ const fileName = (idx: number) => `f${idx}`;
 export class StagingArea {
   private readonly worker = new StagingWorker();
   private releaseLock?: () => void;
+  private readonly crcs = new Map<number, number>();
 
   private constructor(readonly session: string) {}
 
@@ -140,7 +142,7 @@ export class StagingArea {
 
   sinks(): SinkFactory {
     const worker = this.worker;
-    const session = this.session;
+    const { session, crcs } = this;
     return {
       async open(file: IncomingFile): Promise<FileSink> {
         const handle = (await worker.call({
@@ -157,7 +159,7 @@ export class StagingArea {
           },
           async commit() {
             done = true;
-            await worker.call({ op: "close", handle });
+            crcs.set(file.idx, (await worker.call({ op: "close", handle })) ?? 0);
           },
           async abort() {
             if (done) return;
@@ -174,6 +176,20 @@ export class StagingArea {
     const root = await stagingRoot();
     const dir = await root.getDirectoryHandle(this.session);
     return (await dir.getFileHandle(fileName(idx))).getFile();
+  }
+
+  /** Finished files as one ZIP that keeps their folders. */
+  async zip(files: readonly IncomingFile[]): Promise<Blob> {
+    const entries: ZipEntry[] = [];
+    for (const f of files) {
+      entries.push({
+        path: f.segments.join("/"),
+        file: await this.file(f.idx),
+        crc32: this.crcs.get(f.idx) ?? 0,
+        lastModified: f.lastModified,
+      });
+    }
+    return zip(entries);
   }
 
   /**
@@ -193,7 +209,7 @@ export function downloadName(segments: readonly string[]): string {
 }
 
 /** Hands a file to the browser's download flow. Call from a user gesture. */
-export function saveFile(file: File, name: string): void {
+export function saveFile(file: Blob, name: string): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement("a");
   a.href = url;

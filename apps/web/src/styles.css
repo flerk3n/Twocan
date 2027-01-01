@@ -326,6 +326,19 @@ noscript {
     transform: translateY(-5px) rotate(-2deg);
   }
 }
+/* Work without a known end: a bar that keeps crossing its track. */
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@utility animate-sweep {
+  animation: sweep 1.6s ease-in-out infinite;
+}
+
 @utility animate-glide {
   animation: glide 2.6s ease-in-out infinite;
 }

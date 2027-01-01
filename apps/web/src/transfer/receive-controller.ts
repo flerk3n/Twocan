@@ -1,5 +1,19 @@
-import { codePassword, type SasEmoji, sasEmoji } from "@twocan/crypto";
-import { isFinished, type Offer, ReceiverSession, runHandshake } from "@twocan/engine";
+import {
+  type BatchSecrets,
+  codePassword,
+  deriveBatchSecrets,
+  type SasEmoji,
+  sasEmoji,
+} from "@twocan/crypto";
+import {
+  BatchedTransport,
+  isFinished,
+  type Offer,
+  type PeerTransport,
+  ReceiverSession,
+  runHandshake,
+  type SinkFactory,
+} from "@twocan/engine";
 import {
   type ConnectionType,
   type ErrorCode,
@@ -28,11 +42,25 @@ export type ReceiveTarget =
  */
 export type SaveMode = "disk" | "staged";
 
+/** A batch kept in browser storage, for the user to save. */
+export type StagedBatch = {
+  batch: number;
+  staging: StagingArea;
+  session: ReceiverSession;
+  offer: Offer;
+  /** Files the user has saved. */
+  saved: Observable<ReadonlySet<number>>;
+};
+
 type Connected = {
+  /** Counts the batches from this person, from 0. */
+  batch: number;
   sas: SasEmoji[];
   connection: ConnectionType;
   /** The connection was lost and is being set up again. */
   reconnecting: boolean;
+  /** This batch is through and the sender is still there, so more can follow. */
+  linked: boolean;
   relay: RelayStatus;
   session: ReceiverSession;
   offer: Offer;
@@ -40,7 +68,9 @@ type Connected = {
   /** Staged mode: bytes this browser can still store, if it says. */
   room: number | null;
   /** Staged mode, once accepted: where the files are. */
-  staging: StagingArea | null;
+  staged: StagedBatch | null;
+  /** Staged mode: batches from before this one, newest first. They can still be saved. */
+  earlier: readonly StagedBatch[];
   diagnostics: Diagnostics;
 };
 
@@ -54,6 +84,21 @@ export type ReceiveState =
   | ({ kind: "active" } & Connected)
   | { kind: "error"; code: ErrorCode };
 
+/** What all batches from one sender share. */
+type Live = {
+  client: SignalClient;
+  peer: Connection;
+  sas: SasEmoji[];
+  /** Kind of connection at the start. */
+  first: ConnectionType;
+  relay(): RelayStatus;
+  /** The transport for the next batch. */
+  transport(): PeerTransport;
+  /** Whether another batch can follow. */
+  takesMore(): boolean;
+  stopped: Promise<never>;
+};
+
 /** Drives one receive: join → handshake → WebRTC → offer → accept → engine. */
 export class ReceiveController {
   readonly state = new Observable<ReceiveState>({ kind: "joining" });
@@ -63,7 +108,11 @@ export class ReceiveController {
   private readonly pendingSignals: string[] = [];
   private failure?: (e: TwocanError) => void;
   private started = 0;
-  private staging?: StagingArea;
+  /** The running session. Between batches, the one waiting for the next offer. */
+  private session?: ReceiverSession;
+  /** File bytes received in earlier batches. */
+  private doneBefore = 0;
+  private readonly stagings: StagingArea[] = [];
   private diagnostics?: Diagnostics;
   private stopped = false;
   private running = false;
@@ -98,9 +147,12 @@ export class ReceiveController {
         s.session.abort("E_UNSUPPORTED_BROWSER");
         return;
       }
-      this.staging = staging;
+      this.stagings.push(staging);
       this.started = performance.now();
-      this.state.set({ ...s, ...this.path(), kind: "active", staging });
+      const { batch, session, offer } = s;
+      const saved = new Observable<ReadonlySet<number>>(new Set());
+      const staged = { batch, staging, session, offer, saved };
+      this.state.set({ ...s, ...this.path(), kind: "active", staged });
       await s.session.accept(staging.sinks());
       return;
     }
@@ -113,9 +165,16 @@ export class ReceiveController {
       this.state.set({ ...s, ...this.path(), kind: "offer" });
       return;
     }
+    let sinks: SinkFactory;
+    try {
+      sinks = await diskSinks(target, s.offer.files);
+    } catch {
+      s.session.abort("E_WRITE_FAILED");
+      return;
+    }
     this.started = performance.now();
     this.state.set({ ...s, ...this.path(), kind: "active" });
-    await s.session.accept(diskSinks(target));
+    await s.session.accept(sinks);
   }
 
   async decline(): Promise<void> {
@@ -126,7 +185,8 @@ export class ReceiveController {
   cancel(): void {
     if (!this.running || this.stopped) return;
     const s = this.state.get();
-    if ("session" in s && !isFinished(s.session.store.phase)) s.session.cancel();
+    if ("session" in s && s.linked) this.leave();
+    else if ("session" in s && !isFinished(s.session.store.phase)) s.session.cancel();
     else if (!("session" in s)) this.state.set({ kind: "error", code: "E_CANCELLED" });
     this.stop();
   }
@@ -134,8 +194,13 @@ export class ReceiveController {
   /** Leaving the page: lets a later visit delete staged files (downloads may still be reading them). */
   dispose(): void {
     this.cancel();
-    this.staging?.release();
-    this.staging = undefined;
+    for (const staging of this.stagings.splice(0)) staging.release();
+  }
+
+  /** Between batches. */
+  private get waiting(): boolean {
+    const s = this.state.get();
+    return "session" in s && s.linked;
   }
 
   /** The connection may have changed while a dialog was open. */
@@ -189,14 +254,16 @@ export class ReceiveController {
     const sas = sasEmoji(result.secrets.sas);
     this.state.set({ kind: "connecting", sas });
 
-    let active: ReceiverSession | undefined;
-    let relayStatus = joined.relay;
+    let relay = joined.relay;
     this.onRelay = (status) => {
-      relayStatus = status;
+      relay = status;
     };
     const progress = () => {
-      const s = active?.store.getSnapshot();
-      return { done: s?.doneBytes ?? 0, left: s ? s.selectedBytes - s.doneBytes : 0 };
+      const s = this.session?.store.getSnapshot();
+      return {
+        done: this.doneBefore + (s?.doneBytes ?? 0),
+        left: s ? s.selectedBytes - s.doneBytes : 0,
+      };
     };
     const peer = new Connection({
       role: "receiver",
@@ -207,58 +274,103 @@ export class ReceiveController {
       progress,
       refuse: (kind) => {
         if (!kind.startsWith("relay")) return null;
-        if (!relayStatus.available) return "E_RELAY_QUOTA";
-        return progress().left > relayStatus.transferLimit ? "E_RELAY_TOO_LARGE" : null;
+        if (!relay.available) return "E_RELAY_QUOTA";
+        return progress().left > relay.transferLimit ? "E_RELAY_TOO_LARGE" : null;
       },
       onChange: (change) => {
         const s = this.state.get();
         if ("session" in s) this.state.set({ ...s, ...change });
       },
-      onLost: (code) => active?.abort(code),
+      onLost: (code) => this.session?.abort(code),
     });
     this.connection = peer;
     addEventListener("pagehide", this.leave);
-    const { transport, connection } = await Promise.race([peer.ready, stopped]);
+    const ready = await Promise.race([peer.ready, stopped]);
+    const batches = peer.takesMore ? new BatchedTransport(ready.transport) : null;
+    const live: Live = {
+      client,
+      peer,
+      sas,
+      first: ready.connection,
+      relay: () => relay,
+      transport: () => batches?.next() ?? ready.transport,
+      takesMore: () => batches !== null && peer.takesMore,
+      stopped,
+    };
+    for (let batch = 0; ; batch++) {
+      const secrets = await deriveBatchSecrets(result.secrets, batch);
+      if (this.stopped || !(await this.receiveBatch(live, batch, secrets))) break;
+    }
+    this.stop();
+  }
+
+  /** Runs one batch, from waiting for its offer to its end. Resolves with whether more can follow. */
+  private async receiveBatch(live: Live, batch: number, secrets: BatchSecrets): Promise<boolean> {
+    const { client, peer } = live;
     const tier = browserCapabilities().tier;
     const mode: SaveMode = tier === "full" ? "disk" : "staged";
+    this.doneBefore += this.session?.store.getSnapshot().doneBytes ?? 0;
     const session = new ReceiverSession({
-      transport,
-      secrets: result.secrets,
+      transport: live.transport(),
+      secrets,
       sinkKind: mode === "disk" ? "directory" : "opfs",
     });
-    active = session;
+    this.session = session;
+    this.started = 0;
+    const before = this.state.get();
+    const earlier = "session" in before ? before : null;
+    if (earlier) this.state.set({ ...earlier, linked: true });
     const diagnostics = new Diagnostics();
-    this.diagnostics = diagnostics;
-    diagnostics.start({
-      role: "receiver",
-      connection,
-      peer,
-      store: session.store,
-      sink: () => (mode === "disk" ? "disk" : "browser-storage"),
-      receiver: () => session.flow(),
-    });
-    const offer = await Promise.race([session.start(), stopped]);
-    const relay = joined.relay;
-    const relayed = connection.startsWith("relay");
-    const blocked: ErrorCode | null =
-      relayed && (!relay.available || offer.totalBytes > relay.transferLimit)
-        ? relay.available
-          ? "E_RELAY_TOO_LARGE"
-          : "E_RELAY_QUOTA"
-        : null;
+    const sample = () =>
+      diagnostics.start({
+        role: "receiver",
+        connection: this.path().connection ?? live.first,
+        peer,
+        store: session.store,
+        sink: () => (mode === "disk" ? "disk" : "browser-storage"),
+        receiver: () => session.flow(),
+      });
+    if (!earlier) {
+      this.diagnostics = diagnostics;
+      sample();
+    }
+    let offer: Offer;
+    try {
+      offer = await Promise.race([session.start(), live.stopped]);
+    } catch (error) {
+      // Nothing more came. The files that did are still on screen.
+      if (earlier) return false;
+      throw error;
+    }
+    if (earlier) {
+      this.diagnostics = diagnostics;
+      sample();
+    }
+    const connection = this.path().connection ?? live.first;
+    const relay = live.relay();
     const room = mode === "staged" ? await storageRoom() : null;
+    const blocked: ErrorCode | null = !connection.startsWith("relay")
+      ? null
+      : !relay.available
+        ? "E_RELAY_QUOTA"
+        : offer.totalBytes > relay.transferLimit - peer.relayedBytes()
+          ? "E_RELAY_TOO_LARGE"
+          : null;
     this.state.set({
       kind: "offer",
+      batch,
       blocked,
-      sas,
+      sas: live.sas,
       connection,
-      reconnecting: false,
+      reconnecting: this.path().reconnecting ?? false,
+      linked: false,
       relay,
       session,
       offer,
       mode,
       room,
-      staging: null,
+      staged: null,
+      earlier: earlier ? [...(earlier.staged ? [earlier.staged] : []), ...earlier.earlier] : [],
       diagnostics,
     });
     if (blocked) session.abort(blocked);
@@ -277,9 +389,10 @@ export class ReceiveController {
         durationMs: this.started ? performance.now() - this.started : 0,
       }),
     });
-    // Unless all is done, the sender should not wait for this side to return.
-    if (session.store.phase.kind !== "completed") this.leave();
-    this.stop();
+    if (session.store.phase.kind === "completed") return live.takesMore();
+    // The sender should not wait for this side to return.
+    this.leave();
+    return false;
   }
 
   /** Closing the tab, or giving up: tells the sender at once. */
@@ -308,6 +421,8 @@ export class ReceiveController {
           );
         }
         this.connection?.roomClosed(m.reason === "cancelled");
+        // The sender has nothing more. This ends the wait for another offer.
+        if (this.waiting) this.session?.abort("E_PEER_LEFT");
         return;
       case "peer-left":
         if (!("session" in this.state.get())) this.failure?.(new TwocanError("E_PEER_LEFT"));
@@ -341,6 +456,8 @@ export class ReceiveController {
     this.diagnostics?.stop();
     this.link?.dispose();
     const connection = this.connection;
+    const s = this.state.get();
+    if ("session" in s && s.linked) this.state.set({ ...s, linked: false });
     if ("session" in this.state.get()) setTimeout(() => connection?.close(), 1000);
     else connection?.close();
     this.client?.close();

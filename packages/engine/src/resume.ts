@@ -136,6 +136,8 @@ export class ResumableTransport implements PeerTransport {
   private begin(link: PeerTransport): void {
     // A connection that was replaced may still deliver; everything on it is sent again anyway.
     const current = () => this.link === link;
+    // Goes first: what `connect` hands over at once can already open this side for sending.
+    if (!this.fresh) this.report(link, HELLO);
     link.connect({
       onControl: (m) => {
         if (!current()) return;
@@ -164,13 +166,9 @@ export class ResumableTransport implements PeerTransport {
         else this.handlers?.onClose();
       },
     });
-    if (!current()) return;
-    if (this.fresh) {
-      this.open = true;
-      this.pump();
-    } else {
-      this.report(link, HELLO);
-    }
+    if (!current() || !this.fresh) return;
+    this.open = true;
+    this.pump();
   }
 
   private report(link: PeerTransport, kind: number): void {

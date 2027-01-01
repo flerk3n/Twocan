@@ -1,18 +1,20 @@
-import { isFinished, type Offer as OfferInfo, type TransferStore } from "@twocan/engine";
+import { isFinished, type Offer as OfferInfo } from "@twocan/engine";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { copy } from "@/copy";
 import { useObservable, useTransferSnapshot } from "@/hooks/use-observable";
+import { useTabTitle } from "@/hooks/use-tab-title";
 import { useTransferGuard } from "@/hooks/use-transfer-guard";
 import { browserCapabilities } from "@/lib/capabilities";
 import { formatBytes, plural } from "@/lib/format";
-import { downloadName, type StagingArea, saveFile } from "@/storage/staging";
+import { downloadName, saveFile } from "@/storage/staging";
 import {
   ReceiveController,
   type ReceiveState,
   type ReceiveTarget,
+  type StagedBatch,
 } from "@/transfer/receive-controller";
 import { ConnectionBadge, SasCode, Status } from "./bits";
 import { DetailsPanel } from "./details";
@@ -71,8 +73,16 @@ function Body({
     case "active":
       return (
         <div className="space-y-5">
-          <Connected state={state} controller={controller} onDone={onDone} />
-          <DetailsPanel diagnostics={state.diagnostics} />
+          <Connected key={state.batch} state={state} controller={controller} onDone={onDone} />
+          {state.earlier.length > 0 && (
+            <section className="space-y-3 border-t pt-5" data-testid="earlier">
+              <h2 className="font-semibold text-lg">{copy.done.earlier}</h2>
+              {state.earlier.map((staged) => (
+                <StagedSave key={staged.batch} staged={staged} earlier />
+              ))}
+            </section>
+          )}
+          <DetailsPanel key={`details-${state.batch}`} diagnostics={state.diagnostics} />
         </div>
       );
   }
@@ -110,16 +120,21 @@ function Connected({
         rows={rows}
         side="receiver"
         relayed={relayed}
-        onAgain={onDone}
-        title={state.staging ? copy.done.ready : undefined}
+        title={state.staged ? copy.done.ready : undefined}
+        actions={
+          <div className="space-y-4">
+            {state.linked && (
+              <p className="text-muted-foreground text-sm" data-testid="may-follow">
+                {copy.done.mayFollow}
+              </p>
+            )}
+            <Button size="lg" variant={state.linked ? "secondary" : "primary"} onClick={onDone}>
+              {state.linked ? copy.done.receiveOther : copy.done.receiveAgain}
+            </Button>
+          </div>
+        }
       >
-        {state.staging && (
-          <StagedSave
-            staging={state.staging}
-            files={state.offer.files}
-            store={state.session.store}
-          />
-        )}
+        {state.staged && <StagedSave staged={state.staged} />}
       </DonePanel>
     );
   if (phase.kind === "declined") return <ErrorPanel code="E_DECLINED" onRetry={onDone} />;
@@ -175,8 +190,11 @@ function Offer({
   const blocked = state.kind === "offer" ? state.blocked : null;
   return (
     <div className="animate-arrive space-y-4" data-testid="offer">
+      {state.batch > 0 && <TabTitle title={copy.offer.tab} />}
       <div>
-        <h1 className="font-bold text-4xl leading-none tracking-[-0.02em]">{copy.offer.title}</h1>
+        <h1 className="font-bold text-4xl leading-none tracking-[-0.02em]">
+          {state.batch > 0 ? copy.offer.moreTitle : copy.offer.title}
+        </h1>
         <p className="mt-2 font-medium text-lg" data-testid="offer-total">
           {copy.files.total(
             plural(state.offer.totalFiles, "file", "files"),
@@ -226,6 +244,12 @@ function Offer({
   );
 }
 
+/** The receiver may be on another tab when more files come. */
+function TabTitle({ title }: { title: string }) {
+  useTabTitle(title);
+  return null;
+}
+
 /** Staged mode: how this browser saves, its space, and the Brave hint. */
 function StagedNote({ room, total }: { room: number | null; total: number }) {
   const caps = browserCapabilities();
@@ -247,52 +271,87 @@ function StagedNote({ room, total }: { room: number | null; total: number }) {
 }
 
 /** Staged mode: each finished file is handed to the browser's downloads on a click. */
-function StagedSave({
-  staging,
-  files,
-  store,
-}: {
-  staging: StagingArea;
-  files: OfferInfo["files"];
-  store: TransferStore;
-}) {
-  const [saved, setSaved] = useState<ReadonlySet<number>>(new Set());
-  const ready = files.filter((f) => store.fileState(f.idx).kind === "done");
+function StagedSave({ staged, earlier = false }: { staged: StagedBatch; earlier?: boolean }) {
+  // Files from before must not outshine what is going on now.
+  const variant = earlier ? "secondary" : "primary";
+  const { staging, session, offer } = staged;
+  const saved = useObservable(staged.saved);
+  const markSaved = (files: OfferInfo["files"]) =>
+    staged.saved.set(new Set([...staged.saved.get(), ...files.map((f) => f.idx)]));
+  const [packing, setPacking] = useState(false);
+
+  const ready = offer.files.filter((f) => session.store.fileState(f.idx).kind === "done");
   const save = async (f: OfferInfo["files"][number]) => {
     saveFile(await staging.file(f.idx), downloadName(f.segments));
-    setSaved((prev) => new Set(prev).add(f.idx));
+    markSaved([f]);
   };
   const saveAll = async () => {
     for (const f of ready) await save(f);
   };
+  const saveZip = async () => {
+    setPacking(true);
+    try {
+      saveFile(await staging.zip(ready), zipName(ready));
+      markSaved(ready);
+    } finally {
+      setPacking(false);
+    }
+  };
+
   if (ready.length === 0) return null;
-  const only = ready.length === 1 ? ready[0] : undefined;
+  // Downloads cannot carry folders, a ZIP can.
+  const folders = ready.some((f) => f.segments.length > 1);
+  const only = ready.length === 1 && !folders ? ready[0] : undefined;
   return (
     <div className="space-y-3" data-testid="staged-save">
       {only ? (
-        <Button size="lg" className="w-full" onClick={() => void save(only)}>
+        <Button variant={variant} size="lg" className="w-full" onClick={() => void save(only)}>
           <Download />
           {saved.has(only.idx) ? copy.done.saved : copy.done.saveOne(downloadName(only.segments))}
         </Button>
       ) : (
         <>
-          <Button size="lg" className="w-full" onClick={() => void saveAll()}>
+          <Button
+            variant={variant}
+            size="lg"
+            className="w-full"
+            disabled={packing}
+            onClick={() => void (folders ? saveZip() : saveAll())}
+          >
             <Download />
-            {copy.done.saveAll}
+            {folders ? copy.done.saveZip : copy.done.saveAll}
           </Button>
           <ul className="max-h-60 divide-y overflow-y-auto rounded-2xl bg-muted text-sm">
-            {ready.map((f) => (
+            {ready.slice(0, MAX_SAVE_ROWS).map((f) => (
               <li key={f.idx} className="flex items-center gap-3 px-3 py-2">
-                <span className="min-w-0 flex-1 truncate">{downloadName(f.segments)}</span>
+                <span className="min-w-0 flex-1 truncate" title={f.segments.join("/")}>
+                  {f.segments.join("/")}
+                </span>
                 <Button variant="ghost" size="sm" onClick={() => void save(f)}>
                   {saved.has(f.idx) ? copy.done.saved : copy.done.save}
                 </Button>
               </li>
             ))}
+            {ready.length > MAX_SAVE_ROWS && (
+              <li className="px-3 py-2.5 text-muted-foreground">
+                {copy.offer.more((ready.length - MAX_SAVE_ROWS).toLocaleString("en-US"))}
+              </li>
+            )}
           </ul>
         </>
       )}
-      <p className="text-muted-foreground text-sm">{copy.done.saveHint}</p>
+      <p className="text-muted-foreground text-sm">
+        {folders ? copy.done.zipHint : copy.done.saveHint}
+      </p>
     </div>
   );
+}
+
+const MAX_SAVE_ROWS = 200;
+
+/** Named after the folder, when there is just one. */
+function zipName(files: OfferInfo["files"]): string {
+  const tops = new Set(files.map((f) => (f.segments.length > 1 ? f.segments[0] : null)));
+  const [only] = tops;
+  return `${tops.size === 1 && only ? only : copy.done.zipName}.zip`;
 }

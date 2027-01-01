@@ -7,18 +7,39 @@ import { copy } from "@/copy";
 import { useObservable, useTransferSnapshot } from "@/hooks/use-observable";
 import { useTransferGuard } from "@/hooks/use-transfer-guard";
 import { formatBytes, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { type PickedFile, toSendFiles } from "@/storage/files";
+import { keepFoldersApart, type Picked } from "@/storage/folders";
 import { Observable } from "@/transfer/observable";
 import { SendController, type SendState, type Share } from "@/transfer/send-controller";
 import { ConnectionBadge, SasCode, Status } from "./bits";
 import { DetailsPanel } from "./details";
 import { FileList, type FileRow } from "./file-list";
-import { AddMoreButton, DropOverlay, DropZone, useFileDrop } from "./file-picker";
+import {
+  AddMoreButtons,
+  DropOverlay,
+  DropZone,
+  FileInputButton,
+  FolderButton,
+  useFileDrop,
+} from "./file-picker";
 import { DonePanel, ErrorPanel, ProgressPanel, Reconnecting, RelayNotice } from "./panels";
 import { QrCode } from "./qr-code";
 
 type Entry = PickedFile & { key: string };
 let nextKey = 0;
+
+const withKeys = (files: readonly PickedFile[]): Entry[] =>
+  files.map((f) => ({ ...f, key: `f${nextKey++}` }));
+
+/** What was left out of a drop or a folder, if anything. */
+function leftOut({ files, emptyFolders, unreadable }: Picked): string | null {
+  if (unreadable > 0) return copy.files.unreadable(plural(unreadable, "item", "items"));
+  if (emptyFolders === 0) return null;
+  return files.length === 0
+    ? copy.files.nothingInside
+    : copy.files.emptyFolders(plural(emptyFolders, "empty folder", "empty folders"));
+}
 
 const rowsOf = (entries: readonly Entry[]): FileRow[] =>
   entries.map((e) => ({ key: e.key, name: e.path, size: e.file.size, mime: e.file.type }));
@@ -29,21 +50,33 @@ export type SendMood = "idle" | "reach" | "holding" | "away" | "done";
 /** The whole send side: pick files, share, verify, transfer, done. */
 export function SendFlow({ onMood }: { onMood: (mood: SendMood) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
+  /** Chosen for the same person, after a batch is through. Not sent yet. */
+  const [draft, setDraft] = useState<Entry[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [controller, setController] = useState<SendController | null>(null);
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
 
   const state = useObservable(useMemo(() => controller?.state ?? idle, [controller]));
-  const locked = state.kind === "active" || state.kind === "connecting";
+  const drafting = state.kind === "active" && (state.linked || draft.length > 0);
+  const locked = (state.kind === "active" && !drafting) || state.kind === "connecting";
 
   const add = useCallback(
-    (files: PickedFile[]) => {
+    (picked: Picked) => {
       if (locked) return;
-      setEntries((prev) => [...prev, ...files.map((f) => ({ ...f, key: `f${nextKey++}` }))]);
+      setNotice(leftOut(picked));
+      if (picked.files.length === 0) return;
+      const append = (prev: Entry[]) => [
+        ...prev,
+        ...withKeys(keepFoldersApart(picked.files, prev)),
+      ];
+      if (drafting) setDraft(append);
+      else setEntries(append);
     },
-    [locked],
+    [locked, drafting],
   );
-  const dragging = useFileDrop(add, !locked);
+  const drop = useFileDrop(add, !locked);
+  const dragging = drop === "dragging";
 
   // Create the room as soon as there is a first file, so the link is ready at once.
   useEffect(() => {
@@ -54,20 +87,35 @@ export function SendFlow({ onMood }: { onMood: (mood: SendMood) => void }) {
     }
   }, [entries.length, controller]);
 
-  const reset = () => {
+  /** Ends this transfer. With `files`, a new one starts with them. */
+  const reset = (files: Entry[] = []) => {
     controller?.cancel();
     setController(null);
-    setEntries([]);
+    setEntries(files);
+    setDraft([]);
+    setNotice(null);
   };
 
-  const remove = (key: string) => {
-    const next = entries.filter((e) => e.key !== key);
-    setEntries(next);
+  const without = (list: Entry[], keys: readonly string[]) => {
+    const gone = new Set(keys);
+    return list.filter((e) => !gone.has(e.key));
+  };
+  const remove = (keys: readonly string[]) => {
+    const next = without(entries, keys);
     if (next.length === 0) reset();
+    else setEntries(next);
+  };
+
+  const sendDraft = () => {
+    controller?.sendMore(toSendFiles(draft));
+    setEntries(draft);
+    setDraft([]);
+    setNotice(null);
   };
 
   const session = state.kind === "active" ? state.session : null;
   const empty = entries.length === 0;
+  const composing = draft.length > 0;
   useEffect(() => {
     if (!session) {
       onMood(dragging ? "reach" : empty ? "idle" : "holding");
@@ -75,32 +123,48 @@ export function SendFlow({ onMood }: { onMood: (mood: SendMood) => void }) {
     }
     const follow = () => {
       const { kind } = session.store.phase;
-      onMood(kind === "transferring" ? "away" : kind === "completed" ? "done" : "holding");
+      const done = kind === "completed" && !composing;
+      onMood(kind === "transferring" ? "away" : done ? "done" : dragging ? "reach" : "holding");
     };
     follow();
     return session.store.subscribe(follow);
-  }, [session, dragging, empty, onMood]);
+  }, [session, dragging, empty, composing, onMood]);
 
-  const rows = rowsOf(entries);
-  const total = entries.reduce((n, e) => n + e.file.size, 0);
+  const rows = useMemo(() => rowsOf(entries), [entries]);
+  const draftRows = useMemo(() => rowsOf(draft), [draft]);
 
   return (
     <>
-      <DropOverlay visible={dragging} />
+      <DropOverlay state={drop} />
       <Card data-testid="send-card" data-state={controller ? state.kind : "empty"}>
         {entries.length === 0 ? (
-          <DropZone onFiles={add} />
+          <>
+            <DropZone onPicked={add} />
+            {notice && <Notice className="mx-7 mb-7 sm:mx-9">{notice}</Notice>}
+          </>
         ) : (
           <div className="space-y-6 px-5 pt-9 pb-7 sm:px-8">
-            <Body
-              state={state}
-              rows={rows}
-              total={total}
-              onAdd={add}
-              onRemove={remove}
-              onReset={reset}
-              onCancel={() => controller?.cancel()}
-            />
+            {state.kind === "active" && composing ? (
+              <SendMore
+                rows={draftRows}
+                linked={state.linked}
+                onAdd={add}
+                onRemove={(keys) => setDraft(without(draft, keys))}
+                onSend={sendDraft}
+                onNewLink={() => reset(draft)}
+                onBack={() => setDraft([])}
+              />
+            ) : (
+              <Body
+                state={state}
+                rows={rows}
+                onAdd={add}
+                onRemove={remove}
+                onReset={() => reset()}
+                onCancel={() => controller?.cancel()}
+              />
+            )}
+            {notice && !locked && <Notice>{notice}</Notice>}
           </div>
         )}
       </Card>
@@ -110,10 +174,61 @@ export function SendFlow({ onMood }: { onMood: (mood: SendMood) => void }) {
 
 const idle = new Observable<SendState>({ kind: "creating" });
 
+function Notice({ children, className }: { children: string; className?: string }) {
+  return (
+    <p
+      role="status"
+      data-testid="pick-notice"
+      className={cn("rounded-xl bg-warning/10 px-4 py-3 text-sm", className)}
+    >
+      {children}
+    </p>
+  );
+}
+
+/** Files for the person who is still connected, before they go. */
+function SendMore({
+  rows,
+  linked,
+  onAdd,
+  onRemove,
+  onSend,
+  onNewLink,
+  onBack,
+}: {
+  rows: FileRow[];
+  /** False once the other person has left. */
+  linked: boolean;
+  onAdd: (picked: Picked) => void;
+  onRemove: (keys: readonly string[]) => void;
+  onSend: () => void;
+  onNewLink: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="animate-arrive space-y-5" data-testid="send-more">
+      <div>
+        <h2 className="font-bold text-2xl tracking-[-0.02em]">{copy.more.title}</h2>
+        <p className="mt-1 text-muted-foreground" role="status">
+          {linked ? copy.more.hint : copy.more.gone}
+        </p>
+      </div>
+      <Selection rows={rows} onAdd={onAdd} onRemove={onRemove} />
+      <div className="flex gap-2.5">
+        <Button size="lg" className="flex-1" onClick={linked ? onSend : onNewLink}>
+          {linked ? copy.more.send(plural(rows.length, "file", "files")) : copy.more.newLink}
+        </Button>
+        <Button size="lg" variant="secondary" onClick={onBack}>
+          {copy.more.back}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Body({
   state,
   rows,
-  total,
   onAdd,
   onRemove,
   onReset,
@@ -121,9 +236,8 @@ function Body({
 }: {
   state: SendState;
   rows: FileRow[];
-  total: number;
-  onAdd: (f: PickedFile[]) => void;
-  onRemove: (key: string) => void;
+  onAdd: (picked: Picked) => void;
+  onRemove: (keys: readonly string[]) => void;
   onReset: () => void;
   onCancel: () => void;
 }) {
@@ -132,8 +246,14 @@ function Body({
       return <ErrorPanel code={state.code} onRetry={onReset} />;
     case "active":
       return (
-        <div className="space-y-5">
-          <ActiveSend state={state} rows={rows} onReset={onReset} onCancel={onCancel} />
+        <div className="space-y-5" key={state.batch}>
+          <ActiveSend
+            state={state}
+            rows={rows}
+            onAdd={onAdd}
+            onReset={onReset}
+            onCancel={onCancel}
+          />
           <DetailsPanel diagnostics={state.diagnostics} />
         </div>
       );
@@ -145,7 +265,6 @@ function Body({
         <>
           <Selection
             rows={rows}
-            total={total}
             onAdd={onAdd}
             onRemove={state.kind === "connecting" ? undefined : onRemove}
           />
@@ -161,22 +280,21 @@ function Body({
 
 function Selection({
   rows,
-  total,
   onAdd,
   onRemove,
 }: {
   rows: FileRow[];
-  total: number;
-  onAdd: (f: PickedFile[]) => void;
-  onRemove?: (key: string) => void;
+  onAdd: (picked: Picked) => void;
+  onRemove?: (keys: readonly string[]) => void;
 }) {
+  const total = rows.reduce((n, r) => n + r.size, 0);
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <p className="font-semibold" data-testid="selection-total">
           {copy.files.total(plural(rows.length, "file", "files"), formatBytes(total))}
         </p>
-        {onRemove && <AddMoreButton onFiles={onAdd} />}
+        {onRemove && <AddMoreButtons onPicked={onAdd} />}
       </div>
       <FileList rows={rows} onRemove={onRemove} />
     </div>
@@ -300,11 +418,13 @@ function ShareCard({
 function ActiveSend({
   state,
   rows,
+  onAdd,
   onReset,
   onCancel,
 }: {
   state: Extract<SendState, { kind: "active" }>;
   rows: FileRow[];
+  onAdd: (picked: Picked) => void;
   onReset: () => void;
   onCancel: () => void;
 }) {
@@ -320,7 +440,15 @@ function ActiveSend({
         rows={rows}
         side="sender"
         relayed={relayed}
-        onAgain={onReset}
+        actions={
+          state.linked ? (
+            <StillThere onAdd={onAdd} onReset={onReset} />
+          ) : (
+            <Button size="lg" onClick={onReset}>
+              {copy.done.again}
+            </Button>
+          )
+        }
       />
     );
   if (phase.kind === "declined")
@@ -368,6 +496,27 @@ function ActiveSend({
           onCancel={onCancel}
         />
       )}
+    </div>
+  );
+}
+
+/** After a batch, while the receiver still has the page open. */
+function StillThere({ onAdd, onReset }: { onAdd: (picked: Picked) => void; onReset: () => void }) {
+  return (
+    <div className="space-y-4 border-t pt-5" data-testid="still-there">
+      <div>
+        <p className="font-semibold">{copy.done.linked}</p>
+        <p className="mt-0.5 text-muted-foreground text-sm">{copy.done.linkedHint}</p>
+      </div>
+      <div className="flex gap-2.5">
+        <FileInputButton onPicked={onAdd} className="flex-1">
+          {copy.done.sendMore}
+        </FileInputButton>
+        <FolderButton onPicked={onAdd} />
+      </div>
+      <Button variant="ghost" size="sm" className="-ml-3" onClick={onReset}>
+        {copy.done.newTransfer}
+      </Button>
     </div>
   );
 }

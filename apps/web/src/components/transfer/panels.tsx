@@ -4,12 +4,15 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, Radio } from "lucide
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { copy, errorCopy } from "@/copy";
+import { useLasting } from "@/hooks/use-lasting";
 import { useTransferSnapshot } from "@/hooks/use-observable";
 import { useTabTitle } from "@/hooks/use-tab-title";
 import { formatBytes, formatDuration, formatSpeed, percent, plural } from "@/lib/format";
 import { ProgressBar } from "./bits";
 import { FileList, type FileRow } from "./file-list";
 import { FlightPath } from "./flight-path";
+
+const SAVING_SHOWS_AFTER_MS = 500;
 
 /** Shown only when the connection is relayed: what a relay is, the limit and the meter. */
 export function RelayNotice({ relay, blocked }: { relay: RelayStatus; blocked?: boolean }) {
@@ -51,6 +54,32 @@ export function Reconnecting() {
   );
 }
 
+/**
+ * The step after the last byte. Browsers give no progress for it, so this only shows that work is
+ * going on, and why. Small files are through before it appears.
+ */
+function Saving({
+  side,
+  name,
+  last,
+}: {
+  side: "sender" | "receiver";
+  name: string;
+  last: boolean;
+}) {
+  return (
+    <div role="status" className="animate-arrive" data-testid="saving">
+      <p className="font-semibold text-lg">{copy.progress.saving}</p>
+      <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="absolute inset-y-0 w-1/3 animate-sweep rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-pulse" />
+      </div>
+      <p className="mt-2 break-words text-muted-foreground text-sm">
+        {last ? copy.progress.savingHint[side] : copy.progress.savingFile(name)}
+      </p>
+    </div>
+  );
+}
+
 /** Live progress for either side. */
 export function ProgressPanel({
   store,
@@ -72,6 +101,7 @@ export function ProgressPanel({
   const label = side === "sender" ? copy.progress.sending : copy.progress.receiving;
   const t = copy.progress;
   useTabTitle(t.tab(Math.floor(pct), label.toLowerCase()));
+  const saving = useLasting(s.savingFile, SAVING_SHOWS_AFTER_MS);
   const facts = [
     [t.speed, formatSpeed(reconnecting ? 0 : s.speed)],
     [t.eta, formatDuration(reconnecting ? null : s.etaMs)],
@@ -83,14 +113,18 @@ export function ProgressPanel({
         <h2 className="sr-only">{label}</h2>
         <FlightPath value={pct} label={label} relayed={relayed} side={side} />
       </div>
-      <dl className="flex flex-wrap justify-between gap-x-6 gap-y-3">
-        {facts.map(([term, value]) => (
-          <div key={term}>
-            <dt className="text-muted-foreground text-sm">{term}</dt>
-            <dd className="mt-0.5 font-semibold text-lg tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {saving !== null && !reconnecting ? (
+        <Saving side={side} name={rows[saving]?.name ?? ""} last={s.doneBytes >= s.selectedBytes} />
+      ) : (
+        <dl className="flex flex-wrap justify-between gap-x-6 gap-y-3">
+          {facts.map(([term, value]) => (
+            <div key={term}>
+              <dt className="text-muted-foreground text-sm">{term}</dt>
+              <dd className="mt-0.5 font-semibold text-lg tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <FileList rows={rows} stateOf={(i) => store.fileState(i)} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground text-sm">{copy.progress.keepOpen}</p>
@@ -108,7 +142,7 @@ export function DonePanel({
   rows,
   side,
   relayed,
-  onAgain,
+  actions,
   title,
   children,
 }: {
@@ -116,7 +150,7 @@ export function DonePanel({
   rows: readonly FileRow[];
   side: "sender" | "receiver";
   relayed: boolean;
-  onAgain: () => void;
+  actions: ReactNode;
   title?: string;
   children?: ReactNode;
 }) {
@@ -201,9 +235,7 @@ export function DonePanel({
           </ul>
         )}
       </div>
-      <Button size="lg" onClick={onAgain}>
-        {side === "sender" ? copy.done.again : copy.done.receiveAgain}
-      </Button>
+      {actions}
     </div>
   );
 }

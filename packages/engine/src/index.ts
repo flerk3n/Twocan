@@ -1,3 +1,4 @@
+export { BatchedTransport } from "./batches.ts";
 export { chunkCount, chunkLength, DATA_HIGH_WATER, DATA_LOW_WATER } from "./common.ts";
 export {
   type HandshakeInput,

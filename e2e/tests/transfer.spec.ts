@@ -126,6 +126,30 @@ test("a used link is refused for a second receiver", async ({ browser }) => {
   await people.close();
 });
 
+test("says so while a big file is being saved", async ({ browser }) => {
+  const people = await twoPeople(browser);
+  // Browsers check and move a big file after its last byte, which can take a minute.
+  await people.receiver.context().addInitScript(() => {
+    const close = FileSystemWritableFileStream.prototype.close;
+    FileSystemWritableFileStream.prototype.close = async function () {
+      await new Promise((resolve) => setTimeout(resolve, 8_000));
+      return close.call(this);
+    };
+  });
+  const { link } = await share(people.sender, [testFile("film.mov", 3 * 1024 * 1024)]);
+  await people.receiver.goto(link);
+  await acceptOffer(people.receiver);
+  await expect(people.sender.getByTestId("saving")).toContainText("Their browser is checking", {
+    timeout: 20_000,
+  });
+  await expect(people.receiver.getByTestId("saving")).toContainText("Your browser is checking", {
+    timeout: 20_000,
+  });
+  for (const p of [people.sender, people.receiver])
+    await expect(p.getByTestId("done")).toBeVisible({ timeout: 20_000 });
+  await people.close();
+});
+
 test("the sender can cancel mid-transfer and nothing partial is kept", async ({ browser }) => {
   const people = await twoPeople(browser);
   const { link } = await share(people.sender, [tempFile("big.bin", 300 * 1024 * 1024)]);

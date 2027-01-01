@@ -60,6 +60,7 @@ export class Connection {
   private transport?: ResumableTransport;
   private connection: ConnectionType = "none";
   private peerCanResume = false;
+  private peerTakesMore = false;
   private reconnecting = false;
   /** Counts losses, so work left over from an earlier one stops. */
   private round = 0;
@@ -74,6 +75,12 @@ export class Connection {
 
   constructor(private readonly options: ConnectionOptions) {
     this.ice = options.ice;
+    // Before any offer or answer, so each side knows by the time they are connected. Older
+    // versions ignore it, never say it, and keep working without resume.
+    void this.send({ t: "resume" });
+    void this.send({ t: "more" });
+    this.peer = this.newPeer(0);
+    // Last: messages that are already here are handled at once, and need the peer.
     options.signaling.onMessage(
       (m) => this.onSignal(m),
       // Later on, a bad message is dropped: the next attempt does not depend on it.
@@ -81,10 +88,6 @@ export class Connection {
         if (!this.transport) this.peer.close();
       },
     );
-    // Before any offer or answer, so each side knows by the time they are connected. Older
-    // versions ignore it, never say it, and keep working without resume.
-    void this.send({ t: "resume" });
-    this.peer = this.newPeer(0);
     this.ready = this.peer.ready.then((first) => this.start(first));
     this.ready.catch(() => {});
   }
@@ -104,6 +107,11 @@ export class Connection {
   roomClosed(onPurpose: boolean): void {
     this.roomGone = true;
     if (this.reconnecting) this.lose(onPurpose ? "E_PEER_LEFT" : "E_RESUME_TIMEOUT");
+  }
+
+  /** Whether another batch can follow on this connection. Known once `ready`. */
+  get takesMore(): boolean {
+    return this.peerTakesMore && this.transport !== undefined && !this.roomGone && !this.closed;
   }
 
   /** File bytes that went through the relay. */
@@ -173,6 +181,10 @@ export class Connection {
       this.peerCanResume = true;
       return;
     }
+    if (m.t === "more") {
+      this.peerTakesMore = true;
+      return;
+    }
     if (m.t === "lost") {
       this.onPeerLost(m.gen);
       return;
@@ -236,9 +248,10 @@ export class Connection {
         await wait(ASK_EVERY_MS);
         continue;
       }
-      if (alone || tries > 0) {
+      // A socket can look open long after its network is gone. Later on, one that still answers
+      // is kept: replacing it could lose a message on its way.
+      if (tries === 0 ? alone : !(await this.options.client.responds())) {
         try {
-          // A socket can look open long after its network is gone, so it is always replaced.
           await this.options.client.rejoin();
         } catch {
           if (active()) this.lose("E_RESUME_TIMEOUT");

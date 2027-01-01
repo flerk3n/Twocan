@@ -1,13 +1,23 @@
 import {
+  type BatchSecrets,
   codePassword,
+  deriveBatchSecrets,
   formatCode,
   formatLink,
   generateCodeWords,
   generateLinkSecret,
   type SasEmoji,
+  type SessionSecrets,
   sasEmoji,
 } from "@twocan/crypto";
-import { isFinished, runHandshake, SenderSession, type SendFile } from "@twocan/engine";
+import {
+  BatchedTransport,
+  isFinished,
+  type PeerTransport,
+  runHandshake,
+  SenderSession,
+  type SendFile,
+} from "@twocan/engine";
 import {
   type ConnectionType,
   type ErrorCode,
@@ -39,11 +49,15 @@ export type SendState =
   | { kind: "connecting"; share: Share; sas: SasEmoji[] }
   | {
       kind: "active";
+      /** Counts the batches sent to this person, from 0. */
+      batch: number;
       share: Share;
       sas: SasEmoji[];
       connection: ConnectionType;
       /** The connection was lost and is being set up again. */
       reconnecting: boolean;
+      /** This batch is through and the receiver is still there, so more can follow. */
+      linked: boolean;
       session: SenderSession;
       diagnostics: Diagnostics;
     }
@@ -51,6 +65,26 @@ export type SendState =
 
 /** Longest to wait, at the end, for the receiver to have the last messages. */
 const LAST_WORDS_MS = 5_000;
+/** How long the connection is kept after a batch, in case there is more to send. */
+const IDLE_MS = 30 * 60_000;
+
+/** What all batches to one receiver share. */
+type Live = {
+  client: SignalClient;
+  link: Connection;
+  share: Share;
+  sas: SasEmoji[];
+  secrets: SessionSecrets;
+  /** Kind of connection at the start. */
+  first: ConnectionType;
+  relay(): RelayStatus;
+  /** The transport for the next batch. */
+  transport(): PeerTransport;
+  /** Whether another batch can follow. */
+  takesMore(): boolean;
+};
+
+const sizeOf = (files: readonly SendFile[]) => files.reduce((n, f) => n + f.size, 0);
 
 const closedReasonCode = (reason: string): ErrorCode =>
   reason === "expired"
@@ -76,6 +110,11 @@ export class SendController {
   private wakeJoin?: () => void;
   private failure?: (e: TwocanError) => void;
   private diagnostics?: Diagnostics;
+  private session?: SenderSession;
+  /** File bytes sent in earlier batches. */
+  private doneBefore = 0;
+  private next?: (files: readonly SendFile[]) => void;
+  private idle?: ReturnType<typeof setTimeout>;
   private stopped = false;
   private intruders = 0;
 
@@ -170,20 +209,20 @@ export class SendController {
     this.state.set({ kind: "connecting", share, sas });
     this.onIce = (fresh) => {
       ice = fresh;
-      link.updateIce(fresh);
+      this.connection?.updateIce(fresh);
     };
-    const files = this.files();
-    const total = files.reduce((n, f) => n + f.size, 0);
-    let active: SenderSession | undefined;
     let relay = share.relay;
     this.onRelay = (status) => {
       relay = status;
     };
+    const firstFiles = this.files();
     const progress = () => {
-      const s = active?.store.getSnapshot();
-      return { done: s?.doneBytes ?? 0, left: s ? s.selectedBytes - s.doneBytes : total };
+      const s = this.session?.store.getSnapshot();
+      return s
+        ? { done: this.doneBefore + s.doneBytes, left: s.selectedBytes - s.doneBytes }
+        : { done: 0, left: sizeOf(firstFiles) };
     };
-    const link = new Connection({
+    const connection = new Connection({
       role: "sender",
       signaling: result.signaling,
       client,
@@ -198,14 +237,54 @@ export class SendController {
         const s = this.state.get();
         if (s.kind === "active") this.state.set({ ...s, ...change });
       },
-      onLost: (code) => active?.abort(code),
+      onLost: (code) => this.lost(code),
     });
-    this.connection = link;
+    this.connection = connection;
     addEventListener("pagehide", this.leave);
-    const { transport, connection } = await Promise.race([link.ready, stopped]);
+    const ready = await Promise.race([connection.ready, stopped]);
+    const batches = connection.takesMore ? new BatchedTransport(ready.transport) : null;
+    await this.sendBatch(
+      {
+        client,
+        link: connection,
+        share,
+        sas,
+        secrets: result.secrets,
+        first: ready.connection,
+        relay: () => relay,
+        transport: () => batches?.next() ?? ready.transport,
+        takesMore: () => batches !== null && connection.takesMore,
+      },
+      0,
+      firstFiles,
+      result.secrets,
+    );
+  }
 
-    const session = new SenderSession({ transport, secrets: result.secrets, files });
-    active = session;
+  /**
+   * Sends more files to the same person, over the connection that is already there. Only while
+   * the state says `linked`. The new session is in the state when this returns.
+   */
+  sendMore(files: readonly SendFile[]): void {
+    const go = this.next;
+    this.next = undefined;
+    clearTimeout(this.idle);
+    go?.(files);
+  }
+
+  /** Runs one batch. Everything up to the new state happens at once, before the first `await`. */
+  private async sendBatch(
+    live: Live,
+    batch: number,
+    files: readonly SendFile[],
+    secrets: BatchSecrets,
+  ): Promise<void> {
+    const { client, link, share, sas } = live;
+    this.doneBefore += this.session?.store.getSnapshot().doneBytes ?? 0;
+    const session = new SenderSession({ transport: live.transport(), secrets, files });
+    this.session = session;
+    const now = this.state.get();
+    const connection = now.kind === "active" ? now.connection : live.first;
     const diagnostics = new Diagnostics();
     this.diagnostics = diagnostics;
     diagnostics.start({
@@ -218,10 +297,12 @@ export class SendController {
     });
     this.state.set({
       kind: "active",
+      batch,
       share,
       sas,
       connection,
-      reconnecting: false,
+      reconnecting: now.kind === "active" && now.reconnecting,
+      linked: false,
       session,
       diagnostics,
     });
@@ -229,15 +310,15 @@ export class SendController {
     const done = session.run();
     // While the receiver reads the offer, so they are ready when it accepts.
     void link.openLanes();
-    if (
-      connection.startsWith("relay") &&
-      (!share.relay.available || total > share.relay.transferLimit)
-    )
+    const relay = live.relay();
+    const room = relay.transferLimit - link.relayedBytes();
+    if (connection.startsWith("relay") && (!relay.available || sizeOf(files) > room))
       session.abort("E_RELAY_TOO_LARGE");
     await done;
-    // A drop right at the end must not cost the receiver its last message.
-    if (session.store.phase.kind === "completed") await link.delivered(LAST_WORDS_MS);
     diagnostics.stop();
+    const completed = session.store.phase.kind === "completed";
+    const nextSecrets =
+      completed && live.takesMore() ? await deriveBatchSecrets(live.secrets, batch + 1) : null;
     const tier = browserCapabilities().tier;
     client.send({
       t: "report",
@@ -251,8 +332,33 @@ export class SendController {
         durationMs: performance.now() - started,
       }),
     });
-    client.send({ t: "close" });
+    if (this.stopped) return;
+    const s = this.state.get();
+    if (nextSecrets && live.takesMore() && s.kind === "active") {
+      this.next = (more) => {
+        this.sendBatch(live, batch + 1, more, nextSecrets).catch(() => this.fail("E_INTERNAL"));
+      };
+      this.idle = setTimeout(() => this.hangUp(), IDLE_MS);
+      this.state.set({ ...s, linked: true });
+      return;
+    }
+    // A drop right at the end must not cost the receiver its last message.
+    if (completed) await link.delivered(LAST_WORDS_MS);
+    this.hangUp();
+  }
+
+  /** Ends the connection and the room. What is on screen stays. */
+  private hangUp(): void {
+    if (this.stopped) return;
+    this.client?.send({ t: "close" });
     this.stop();
+  }
+
+  /** There is no way back to the receiver. */
+  private lost(code: ErrorCode): void {
+    const s = this.state.get();
+    if (s.kind === "active" && s.linked) this.hangUp();
+    else this.session?.abort(code);
   }
 
   private onIce?: (ice: Extract<ServerMessage, { t: "ice" }>["ice"]) => void;
@@ -292,11 +398,13 @@ export class SendController {
         if (this.state.get().kind === "verifying") this.abortHandshake?.();
         return;
       }
-      case "room-closed":
-        if (this.state.get().kind !== "active")
-          this.failure?.(new TwocanError(closedReasonCode(m.reason)));
+      case "room-closed": {
+        const s = this.state.get();
+        if (s.kind !== "active") this.failure?.(new TwocanError(closedReasonCode(m.reason)));
         this.connection?.roomClosed(m.reason === "cancelled");
+        if (s.kind === "active" && s.linked) this.stop();
         return;
+      }
       case "error":
         if (this.state.get().kind !== "active") this.failure?.(new TwocanError(m.code));
         return;
@@ -336,10 +444,13 @@ export class SendController {
 
   private stop(): void {
     this.stopped = true;
+    this.next = undefined;
+    clearTimeout(this.idle);
     removeEventListener("pagehide", this.leave);
     this.diagnostics?.stop();
     this.link?.dispose();
     const s = this.state.get();
+    if (s.kind === "active" && s.linked) this.state.set({ ...s, linked: false });
     // Give a final cancel or error message a moment to leave before closing the channels.
     const connection = this.connection;
     if (s.kind === "active") setTimeout(() => connection?.close(), 1000);

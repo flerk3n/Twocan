@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Override when another project already holds a port: Playwright would silently test that instead.
 const WEB_PORT = Number(process.env.TWOCAN_E2E_WEB_PORT ?? 4173);
 const SIGNAL_PORT = Number(process.env.TWOCAN_E2E_SIGNAL_PORT ?? 8788);
+/** Runs at the same time need a build each: the signal address is part of it. */
+const DIST = process.env.TWOCAN_E2E_DIST ?? "dist";
 export const SIGNAL_URL = `ws://127.0.0.1:${SIGNAL_PORT}`;
 
 export default defineConfig({
@@ -32,6 +34,9 @@ export default defineConfig({
       env: {
         PORT: String(SIGNAL_PORT),
         HOST: "127.0.0.1",
+        // Every test comes from the same address.
+        CREATES_PER_10_MIN: "1000",
+        JOINS_PER_10_MIN: "1000",
         // Optional: real Cloudflare TURN for the relay tests (never set in CI).
         ...(process.env.CLOUDFLARE_TURN_KEY_ID && process.env.CLOUDFLARE_TURN_API_TOKEN
           ? {
@@ -45,7 +50,7 @@ export default defineConfig({
     },
     {
       // Production build + preview, so tests run under the real CSP and security headers.
-      command: `pnpm --filter @twocan/web build && pnpm --filter @twocan/web exec vite preview --strictPort --host 127.0.0.1 --port ${WEB_PORT}`,
+      command: `pnpm --filter @twocan/web exec vite build --outDir ${DIST} && pnpm --filter @twocan/web exec vite preview --outDir ${DIST} --strictPort --host 127.0.0.1 --port ${WEB_PORT}`,
       url: `http://127.0.0.1:${WEB_PORT}`,
       env: { VITE_SIGNAL_URL: SIGNAL_URL },
       reuseExistingServer: !process.env.CI,

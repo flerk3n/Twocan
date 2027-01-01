@@ -36,7 +36,12 @@ export type SessionSecrets = {
   data: Record<Direction, Uint8Array>;
   /** Bytes for the short authentication string. */
   sas: Uint8Array;
+  /** Base secret for the keys of later batches on the same connection. */
+  batches: Uint8Array;
 };
+
+/** The keys one batch of files uses. */
+export type BatchSecrets = Pick<SessionSecrets, "ctrl" | "data">;
 
 function derive(isk: Uint8Array, salt: Uint8Array, label: string, length = 32): Uint8Array {
   return hkdf(sha256, isk, salt, utf8(LABEL_PREFIX + label), length);
@@ -68,7 +73,29 @@ export async function deriveSessionSecrets(
     ctrl: { s2r: ctrlS2r as CryptoKey, r2s: ctrlR2s as CryptoKey },
     data: { s2r: d("data/s2r"), r2s: d("data/r2s") },
     sas: d("sas", 4),
+    batches: d("batches"),
   };
+}
+
+/**
+ * Keys for batch `batch` of a session. Every batch counts its messages and files from zero, so
+ * each needs keys of its own: with the same ones, nonces would repeat. Batch 0 uses the session's.
+ */
+export async function deriveBatchSecrets(
+  session: SessionSecrets,
+  batch: number,
+): Promise<BatchSecrets> {
+  if (batch === 0) return { ctrl: session.ctrl, data: session.data };
+  const d = (label: string) =>
+    hkdf(
+      sha256,
+      session.batches,
+      new Uint8Array(0),
+      concat(utf8(`${LABEL_PREFIX}batch/${label}`), u32(batch)),
+      32,
+    );
+  const [s2r, r2s] = await Promise.all([importAesKey(d("ctrl/s2r")), importAesKey(d("ctrl/r2s"))]);
+  return { ctrl: { s2r, r2s }, data: { s2r: d("data/s2r"), r2s: d("data/r2s") } };
 }
 
 /** Direction this role sends in. */

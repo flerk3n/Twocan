@@ -59,6 +59,8 @@ export const peerSignalSchema = z.discriminatedUnion("t", [
   }),
   /** This side can continue a transfer over a new connection. */
   z.strictObject({ t: z.literal("resume") }),
+  /** This side can take or send more files once a batch is through. */
+  z.strictObject({ t: z.literal("more") }),
   /** Receiver to sender: attempt `gen` is gone, please offer again. */
   z.strictObject({ t: z.literal("lost"), gen: z.int().min(0).max(1_000_000) }),
 ]);
@@ -164,6 +166,8 @@ export class Peer {
    * by one as they open; any that fail are simply not used.
    */
   async openLanes(totalBytes: number): Promise<void> {
+    // A later batch uses the ones that are there.
+    if (this.lanes.size > 0) return;
     const count = planLanes(await this.pathStats(), totalBytes, laneOverride());
     for (let lane = 1; lane < count && !this.closed; lane++) {
       const conn = new LaneConnection(this.laneIce());
@@ -328,7 +332,7 @@ export class Peer {
 
   /** A message from the other side's `Peer` of the same attempt. */
   async onSignal(m: PeerSignal): Promise<void> {
-    if (this.closed || m.t === "resume" || m.t === "lost") return;
+    if (this.closed || m.t === "resume" || m.t === "more" || m.t === "lost") return;
     if (m.t === "lane") {
       await this.onLane(m).catch(() => this.dropLane(m.lane));
       return;

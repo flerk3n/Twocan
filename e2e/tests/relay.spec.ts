@@ -41,8 +41,16 @@ test("a relayed transfer shows the relay notice and arrives intact", async ({ br
   await expect(people.receiver.getByTestId("relay-notice")).toContainText("5.00 GB");
   await acceptOffer(people.receiver);
   await expect(people.receiver.getByTestId("done")).toBeVisible({ timeout: 60_000 });
+  // More over the same relayed connection.
+  const more = testFile("more.bin", 1024 * 1024, 3);
+  const again = people.sender.getByTestId("still-there").getByTestId("file-input");
+  await again.setInputFiles([more]);
+  await people.sender.getByRole("button", { name: "Send 1 file" }).click();
+  await acceptOffer(people.receiver);
+  await expect(people.receiver.getByTestId("done")).toBeVisible({ timeout: 60_000 });
   const got = await received(people.receiver);
-  expect(got["relayed.bin"]).toEqual({ size: file.buffer.length, sha256: sha256(file.buffer) });
+  for (const f of [file, more])
+    expect(got[f.name]).toEqual({ size: f.buffer.length, sha256: sha256(f.buffer) });
   await people.close();
 });
 

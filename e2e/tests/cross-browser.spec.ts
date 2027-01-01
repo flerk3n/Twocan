@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -120,6 +121,52 @@ for (const [from, to] of PAIRS) {
           sha256: sha256(file.buffer),
         });
       }
+      expect(problems, problems.join("\n")).toEqual([]);
+    } finally {
+      await close(sender, receiver);
+    }
+  });
+}
+
+for (const to of ["firefox", "webkit"] as const) {
+  test(`${to} saves a folder as a ZIP, and takes more files after it`, async ({ baseURL }) => {
+    test.setTimeout(120_000);
+    const problems: string[] = [];
+    const sender = await pageIn("chromium", baseURL as string, problems);
+    const receiver = await pageIn(to, baseURL as string, problems);
+    try {
+      const folder = join(mkdtempSync(join(tmpdir(), "twocan-e2e-")), "Trip");
+      mkdirSync(join(folder, "day 1"), { recursive: true });
+      const photo = testFile("photo.raw", 3_000_000, 4).buffer;
+      writeFileSync(join(folder, "day 1", "photo.raw"), photo);
+      writeFileSync(join(folder, "notes.txt"), "hello");
+      await sender.page.goto("/");
+      await sender.page.getByTestId("folder-input").first().setInputFiles(folder);
+      const link = sender.page.getByTestId("share-link");
+      await expect(link).toHaveValue(/\/r#1\./, { timeout: 15_000 });
+      await receiver.page.goto(await link.inputValue());
+      await receiver.page.getByRole("button", { name: /^Accept/ }).click({ timeout: 45_000 });
+      const save = receiver.page.getByRole("button", { name: "Save as a ZIP file" });
+      await expect(save).toBeVisible({ timeout: 60_000 });
+      const [zip] = await Promise.all([receiver.page.waitForEvent("download"), save.click()]);
+      expect(zip.suggestedFilename()).toBe("Trip.zip");
+      const script = `
+import hashlib, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+assert z.testzip() is None
+for n in sorted(z.namelist()): print(n, hashlib.sha256(z.read(n)).hexdigest())`;
+      expect(execFileSync("python3", ["-c", script, await zip.path()]).toString()).toBe(
+        `Trip/day 1/photo.raw ${sha256(photo)}\nTrip/notes.txt ${sha256(Buffer.from("hello"))}\n`,
+      );
+
+      const more = testFile("more.bin", 50_000, 9);
+      await sender.page.getByTestId("still-there").getByTestId("file-input").setInputFiles([more]);
+      await sender.page.getByRole("button", { name: "Send 1 file" }).click();
+      await receiver.page.getByRole("button", { name: /^Accept/ }).click({ timeout: 30_000 });
+      const got = await download(receiver.page, () =>
+        receiver.page.getByRole("button", { name: "Save more.bin" }).click(),
+      );
+      expect(got.sha256).toBe(sha256(more.buffer));
       expect(problems, problems.join("\n")).toEqual([]);
     } finally {
       await close(sender, receiver);

@@ -1,9 +1,9 @@
 import {
+  type BatchSecrets,
   createFileHasher,
   DataOpener,
   type FileHasher,
   MessageCipher,
-  type SessionSecrets,
 } from "@twocan/crypto";
 import {
   AEAD_TAG_SIZE,
@@ -40,7 +40,7 @@ import {
 
 export type ReceiverOptions = {
   transport: PeerTransport;
-  secrets: SessionSecrets;
+  secrets: BatchSecrets;
   clock?: Clock;
   sinkKind?: "file" | "directory" | "opfs" | "memory";
 };
@@ -403,6 +403,9 @@ export class ReceiverSession {
     this.awaitingEnd.delete(f.idx);
     this.ends.delete(f.idx);
     this.flushCredit();
+    // Saving a big file takes the browser a while. Both sides should show that, not a stall.
+    this.store.setFile(f.idx, { kind: "saving" });
+    await this.control.send({ t: "ack", idx: f.idx, written: f.written });
     const digest = f.hasher.digestHex();
     if (digest !== expected) {
       await this.failFile(f.idx, "E_INTEGRITY", f);
@@ -416,7 +419,6 @@ export class ReceiverSession {
     }
     this.resolved.add(f.idx);
     this.store.setFile(f.idx, { kind: "done", blake3: digest });
-    await this.control.send({ t: "ack", idx: f.idx, written: f.written });
     await this.control.send({ t: "file-result", idx: f.idx, ok: true });
     this.maybeComplete();
   }

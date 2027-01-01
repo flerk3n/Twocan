@@ -44,7 +44,8 @@ Most ways to send a big file make you upload it to someone else's computer first
 | **5 GB** when relayed | Some company networks, VPNs and mobile carriers block direct connections. The screen tells you when that happens. |
 | **One link, one person** | A link works for a single receiver and expires after 30 minutes if nobody opens it. |
 | **Short drops are fine** | If you change networks or lose the connection, it reconnects and continues where it stopped, for up to two minutes. Closing or reloading a tab ends the transfer. |
-| **Files, not folders** | Zip a folder before sending it. |
+| **Folders** keep their structure | Chrome and Edge on a computer save them as folders. Other browsers give you a ZIP. Empty folders are left out. |
+| **Send more** | While you both keep the page open, you can send the same person more files without a new link. |
 
 ## Is it safe?
 
